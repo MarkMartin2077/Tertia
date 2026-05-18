@@ -18,6 +18,12 @@ struct SetCardView: View {
     var pulseToken: Int = 0
     var isHaloed: Bool = false
     var haloPulseToken: Int = 0
+    /// Mode-tinted color used for selection border, shadow, and crescendo halo.
+    /// Defaults to `.yellow` for backwards compatibility with existing callers.
+    var selectionColor: Color = .yellow
+    /// Total number of cards currently selected on the board (0–3).
+    /// Drives the selection-halo crescendo when `isSelected` is true.
+    var selectionCount: Int = 0
     let action: () -> Void
 
     @State private var haloBreath: Bool = false
@@ -41,6 +47,18 @@ struct SetCardView: View {
         guard showsHalo else { return 0 }
         if reduceMotion { return 0.5 }
         return haloBreath ? 0.7 : 0.3
+    }
+
+    /// Selection-halo opacity ramps with how close the player is to a full trio.
+    /// 0 when not selected or no other cards picked yet; intensifies as
+    /// `selectionCount` approaches 3 so the player feels the crescendo.
+    private var selectionHaloOpacity: Double {
+        guard isSelected, selectionCount > 0 else { return 0 }
+        switch selectionCount {
+        case 1: return 0.35
+        case 2: return 0.55
+        default: return 0.78   // 3+
+        }
     }
 
     var body: some View {
@@ -71,6 +89,19 @@ struct SetCardView: View {
                     }
                 }
                 .overlay {
+                    // Selection-crescendo halo — intensifies as the player nears a full trio.
+                    // Drawn below the hard emphasis border so the border still reads crisply.
+                    if isSelected && selectionCount > 0 {
+                        RoundedRectangle(cornerRadius: Self.cornerRadius)
+                            .strokeBorder(
+                                selectionColor.opacity(selectionHaloOpacity * 0.6),
+                                lineWidth: 6
+                            )
+                            .blur(radius: 4)
+                            .animation(.easeInOut(duration: 0.2), value: selectionHaloOpacity)
+                    }
+                }
+                .overlay {
                     // Selection / invalid border sits on top
                     if isSelected || isInvalid {
                         RoundedRectangle(cornerRadius: Self.cornerRadius)
@@ -88,6 +119,11 @@ struct SetCardView: View {
                 // Selection / invalid glow stacks below the contact shadow
                 .shadow(color: emphasisShadowColor, radius: emphasisShadowRadius)
         }
+        // Touch-down haptic was considered here (would require
+        // `simultaneousGesture(DragGesture(minimumDistance: 0))`), but deferred
+        // to avoid conflicts with `LazyVGrid` scroll/hit-testing. The existing
+        // `cardTap` haptic continues to fire from the Button action.
+        .buttonStyle(CardPressStyle(reduceMotion: reduceMotion))
         .id(card.id)
         .onChange(of: showsHalo) { _, isOn in
             if isOn && !reduceMotion {
@@ -158,7 +194,7 @@ struct SetCardView: View {
 
     private var emphasisBorderColor: Color {
         if isInvalid { return .red }
-        if isSelected { return .yellow }
+        if isSelected { return selectionColor }
         return .clear
     }
 
@@ -170,7 +206,10 @@ struct SetCardView: View {
 
     private var emphasisShadowColor: Color {
         if isInvalid { return .red.opacity(0.7) }
-        if isSelected { return .yellow.opacity(0.7) }
+        // Yellow tolerates a 0.7 shadow without muddying; deeper hues
+        // (e.g. indigo for Tutorial) get a slightly lighter shadow so the
+        // glow reads as light rather than ink.
+        if isSelected { return selectionColor.opacity(selectionColor == .yellow ? 0.7 : 0.55) }
         return .clear
     }
 
@@ -179,6 +218,44 @@ struct SetCardView: View {
     }
 }
 
-#Preview {
+#Preview("Idle") {
     SetCardView(card: .example, isSelected: false, isInvalid: false) { }
+        .frame(width: 160, height: 220)
+        .padding()
+}
+
+#Preview("Selected · Yellow · 1 picked") {
+    SetCardView(
+        card: .example,
+        isSelected: true,
+        isInvalid: false,
+        selectionColor: .yellow,
+        selectionCount: 1
+    ) { }
+        .frame(width: 160, height: 220)
+        .padding()
+}
+
+#Preview("Selected · Indigo · 3 picked") {
+    SetCardView(
+        card: .example,
+        isSelected: true,
+        isInvalid: false,
+        selectionColor: .indigo,
+        selectionCount: 3
+    ) { }
+        .frame(width: 160, height: 220)
+        .padding()
+}
+
+#Preview("Selected · Indigo · 0 (no halo)") {
+    SetCardView(
+        card: .example,
+        isSelected: true,
+        isInvalid: false,
+        selectionColor: .indigo,
+        selectionCount: 0
+    ) { }
+        .frame(width: 160, height: 220)
+        .padding()
 }

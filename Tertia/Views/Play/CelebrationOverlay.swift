@@ -43,24 +43,12 @@ struct CelebrationOverlay: View {
     }
 
     private var capstoneCelebration: some View {
-        ZStack {
-            ConfettiView()
-            VStack(spacing: 2) {
-                Text("TRIO")
-                    .font(.system(size: 64, weight: .heavy, design: .rounded))
-                    .foregroundStyle(GameMode.tutorial.accentColor)
-                    .tracking(4)
-                    .shadow(color: GameMode.tutorial.accentColor.opacity(0.25), radius: 18, y: 4)
-                Text("you got it")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                    .tracking(2)
-            }
-            .padding(.horizontal, 40)
-            .padding(.vertical, 24)
-        }
-        .accessibilityLabel("Trio found")
+        // Just confetti — the verdict bar already says "It's a trio!" and
+        // the `TutorialReadyMoment` handles the typographic celebration
+        // after the player dismisses the verdict. Stacking another "TRIO"
+        // overlay on top is redundant and visually noisy.
+        ConfettiView()
+            .accessibilityHidden(true)
     }
 }
 

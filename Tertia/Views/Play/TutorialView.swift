@@ -25,6 +25,13 @@ struct TutorialView: View {
     /// Resets on advance. Drives the `attempt` field on the
     /// `tutorial_puzzle_wrong` analytics event.
     @State private var wrongAttemptsThisPuzzle: Int = 0
+    /// Drives the typographic "ready." arrival beat between the capstone
+    /// solve and the completion sheet handoff. Fades in, holds, fades out.
+    @State private var showReadyMoment = false
+    /// Gates the completion sheet so it can't present until the ready
+    /// moment has fully played through (fade-in + hold + fade-out).
+    @State private var readyMomentFinished = false
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(FeedbackService.self) private var feedback
     @Environment(TutorialAnalytics.self) private var analytics
 
@@ -68,6 +75,11 @@ struct TutorialView: View {
                     }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+
+                if showReadyMoment {
+                    TutorialReadyMoment()
+                        .transition(.opacity)
+                }
             }
             .boardBackground()
             .toolbar { toolbarContent }
@@ -76,8 +88,11 @@ struct TutorialView: View {
             // iOS 26's floating toolbar buttons don't reserve content space.
             // Make the bar visible so the hint banner below it doesn't
             // overlap the leading skip button or the principal progress label.
+            // Use the same paper-folio tint as `boardBackground()` so the bar
+            // dissolves into the board instead of stacking a frosted gradient
+            // over the cream.
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarBackground(.regularMaterial, for: .navigationBar)
+            .toolbarBackground(paperFolioColor, for: .navigationBar)
             .confirmationDialog(
                 "Skip tutorial?",
                 isPresented: $showSkipConfirmation,
@@ -135,6 +150,20 @@ struct TutorialView: View {
                     withAnimation(.easeOut(duration: 0.3)) {
                         showCapstoneTitleCard = true
                     }
+                }
+            }
+            // Capstone completion sequence: fade in the typographic "ready."
+            // beat, hold for 1.4s so the player has a real arrival moment,
+            // then fade out and unlock the completion sheet. Skip path
+            // doesn't trigger this — `finishedNaturally` stays false.
+            .onChange(of: controller.finishedNaturally) { _, finished in
+                guard finished else { return }
+                withAnimation(.easeIn(duration: 0.4)) { showReadyMoment = true }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(1400))
+                    withAnimation(.easeOut(duration: 0.4)) { showReadyMoment = false }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    readyMomentFinished = true
                 }
             }
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: controller.verdict != nil)
@@ -215,7 +244,9 @@ struct TutorialView: View {
                         isSelected: isSelected,
                         isInvalid: isInvalid,
                         pulsingAttributes: pulsingAttributes(for: card),
-                        pulseToken: pulseToken
+                        pulseToken: pulseToken,
+                        selectionColor: GameMode.tutorial.accentColor,
+                        selectionCount: controller.selectedCards.count
                     ) {
                         handleTap(card)
                     }
@@ -248,7 +279,9 @@ struct TutorialView: View {
                     isSelected: isSelected,
                     isInvalid: isInvalid,
                     pulsingAttributes: pulsingAttributes(for: card),
-                    pulseToken: pulseToken
+                    pulseToken: pulseToken,
+                    selectionColor: GameMode.tutorial.accentColor,
+                    selectionCount: controller.selectedCards.count
                 ) {
                     handleTap(card)
                 }
@@ -318,10 +351,7 @@ struct TutorialView: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(GameMode.tutorial.accentColor)
             } else {
-                Text(controller.progressText)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                TutorialProgressTrack(progress: tutorialProgress)
             }
         }
     }
@@ -330,9 +360,27 @@ struct TutorialView: View {
 
     private var completionSheetBinding: Binding<Bool> {
         Binding(
-            get: { controller.isComplete && controller.finishedNaturally },
+            get: { controller.isComplete && controller.finishedNaturally && readyMomentFinished },
             set: { _ in }
         )
+    }
+
+    /// Capstone (the final puzzle) is excluded — it gets its own "The Real
+    /// Deal" headline in the principal slot. Progress runs 0/11 → 11/11
+    /// across the eleven non-capstone puzzles.
+    private var tutorialProgress: Double {
+        let total = Double(TutorialPuzzles.count - 1)
+        let current = Double(controller.currentIndex)
+        return min(1.0, max(0.0, current / total))
+    }
+
+    /// Cream/slate paper-folio tint matching `boardBackground()`. Used by the
+    /// toolbar so the nav bar visually dissolves into the board surface
+    /// instead of stacking a frosted gradient over it.
+    private var paperFolioColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.075, green: 0.075, blue: 0.090)
+            : Color(red: 0.955, green: 0.940, blue: 0.910)
     }
 
     private func columnCount(for cardCount: Int) -> Int {

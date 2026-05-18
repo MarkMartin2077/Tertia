@@ -34,7 +34,9 @@ struct VersusGridArea: View {
                         pulsingAttributes: [],
                         pulseToken: 0,
                         isHaloed: false,
-                        haloPulseToken: 0
+                        haloPulseToken: 0,
+                        selectionColor: GameMode.versus.accentColor,
+                        selectionCount: game.selectedCards.count
                     ) {
                         feedback.cardTap()
                         Task { await game.toggleSelection(card) }

@@ -422,7 +422,9 @@ struct GameView: View {
                         pulsingAttributes: inInvalidTrio ? currentFailingAttributes : [],
                         pulseToken: pulseToken,
                         isHaloed: hintedCards.contains(card),
-                        haloPulseToken: haloPulseToken
+                        haloPulseToken: haloPulseToken,
+                        selectionColor: mode.accentColor,
+                        selectionCount: game.selectedCards.count
                     ) {
                         feedback.cardTap()
                         lastInteractionTime = .now
