@@ -24,11 +24,15 @@ struct SetCardView: View {
     /// Total number of cards currently selected on the board (0–3).
     /// Drives the selection-halo crescendo when `isSelected` is true.
     var selectionCount: Int = 0
+    /// Optional verdict-tinted border drawn on top of every other emphasis
+    /// stack. Used by the tutorial to outline the selected trio on the
+    /// board while the verdict is on-screen. Nil in normal play.
+    var verdictOutlineColor: Color? = nil
     let action: () -> Void
 
     @State private var haloBreath: Bool = false
 
-    private static let cornerRadius: CGFloat = 14
+    private static let cornerRadius: CGFloat = 16
 
     private var pulsesShape: Bool {
         !pulsingAttributes.isDisjoint(with: [.shape, .count, .fill])
@@ -73,6 +77,18 @@ struct SetCardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(cardFace)
                 .overlay { topGleam.allowsHitTesting(false) }
+                .overlay(alignment: .top) {
+                    // Inset shadow along the top edge — subtle printed-paper
+                    // feel. ~2pt tall, 4% black fading to clear.
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.04), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 2)
+                    .blur(radius: 1)
+                    .allowsHitTesting(false)
+                }
                 .overlay {
                     // Hairline printed edge — only when no other emphasis applies
                     if !isSelected && !isInvalid && !showsHalo {
@@ -89,9 +105,11 @@ struct SetCardView: View {
                     }
                 }
                 .overlay {
-                    // Selection-crescendo halo — intensifies as the player nears a full trio.
-                    // Drawn below the hard emphasis border so the border still reads crisply.
-                    if isSelected && selectionCount > 0 {
+                    // Selection-crescendo halo — intensifies as the player nears
+                    // a full trio. Suppressed when invalid so the red emphasis
+                    // owns the visual state alone (otherwise the mint/indigo halo
+                    // fights with the red border/shadow and reads as noise).
+                    if isSelected && !isInvalid && selectionCount > 0 {
                         RoundedRectangle(cornerRadius: Self.cornerRadius)
                             .strokeBorder(
                                 selectionColor.opacity(selectionHaloOpacity * 0.6),
@@ -106,6 +124,15 @@ struct SetCardView: View {
                     if isSelected || isInvalid {
                         RoundedRectangle(cornerRadius: Self.cornerRadius)
                             .strokeBorder(emphasisBorderColor, lineWidth: 3)
+                    }
+                }
+                .overlay {
+                    // Verdict outline — drawn last so it sits above selection
+                    // emphasis. Used by the tutorial to call out the trio
+                    // on the board while the verdict is on screen.
+                    if let verdictOutlineColor {
+                        RoundedRectangle(cornerRadius: Self.cornerRadius)
+                            .strokeBorder(verdictOutlineColor, lineWidth: 2.5)
                     }
                 }
                 .clipShape(.rect(cornerRadius: Self.cornerRadius))
@@ -188,8 +215,8 @@ struct SetCardView: View {
 
     private var hairlineColor: Color {
         colorScheme == .dark
-            ? Color.white.opacity(0.16)
-            : Color.black.opacity(0.20)
+            ? Color(red: 0.85, green: 0.82, blue: 0.78).opacity(0.18)
+            : Color(red: 0.35, green: 0.28, blue: 0.20).opacity(0.18)
     }
 
     private var emphasisBorderColor: Color {

@@ -29,16 +29,10 @@ struct CelebrationOverlay: View {
 
     private func smallBubble(copy: String) -> some View {
         Text(copy)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
-            .background(.regularMaterial, in: .capsule)
-            .overlay {
-                Capsule()
-                    .strokeBorder(GameMode.tutorial.accentColor.opacity(0.5), lineWidth: 1.5)
-            }
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+            .font(.system(size: 28, weight: .heavy, design: .rounded))
+            .foregroundStyle(GameMode.tutorial.accentColor)
+            .tracking(1)
+            .shadow(color: GameMode.tutorial.accentColor.opacity(0.2), radius: 12, y: 2)
             .accessibilityLabel(copy)
     }
 

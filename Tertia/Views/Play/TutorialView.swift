@@ -100,7 +100,16 @@ struct TutorialView: View {
             ) {
                 Button("Skip") {
                     analytics.tutorialSkipped(at: controller.currentIndex + 1)
-                    controller.skip()
+                    // Defer the controller mutation to the next runloop so
+                    // the confirmation dialog has fully dismissed before the
+                    // state change cascades into `onExit` → parent cover
+                    // dismiss. Without this, the dialog + cover dismissals
+                    // can land in the same SwiftUI transaction and one of
+                    // them gets dropped — manifested as "first Skip does
+                    // nothing, second works."
+                    Task { @MainActor in
+                        controller.skip()
+                    }
                 }
                 Button("Keep going", role: .cancel) {}
             } message: {
@@ -193,7 +202,7 @@ struct TutorialView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(.regularMaterial, in: .rect(cornerRadius: 14))
+                .background(paperFolioColor, in: .rect(cornerRadius: 14))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14)
                         .strokeBorder(GameMode.tutorial.accentColor.opacity(0.35), lineWidth: 1.5)
@@ -246,7 +255,8 @@ struct TutorialView: View {
                         pulsingAttributes: pulsingAttributes(for: card),
                         pulseToken: pulseToken,
                         selectionColor: GameMode.tutorial.accentColor,
-                        selectionCount: controller.selectedCards.count
+                        selectionCount: controller.selectedCards.count,
+                        verdictOutlineColor: verdictOutlineColor(for: card)
                     ) {
                         handleTap(card)
                     }
@@ -281,7 +291,8 @@ struct TutorialView: View {
                     pulsingAttributes: pulsingAttributes(for: card),
                     pulseToken: pulseToken,
                     selectionColor: GameMode.tutorial.accentColor,
-                    selectionCount: controller.selectedCards.count
+                    selectionCount: controller.selectedCards.count,
+                    verdictOutlineColor: verdictOutlineColor(for: card)
                 ) {
                     handleTap(card)
                 }
@@ -316,9 +327,13 @@ struct TutorialView: View {
         switch level {
         case .small:
             VStack {
+                HStack {
+                    Spacer()
+                    CelebrationOverlay(level: level)
+                        .padding(.trailing, 24)
+                        .padding(.top, 16)
+                }
                 Spacer()
-                CelebrationOverlay(level: level)
-                    .padding(.bottom, 140)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
@@ -440,6 +455,18 @@ struct TutorialView: View {
             return []
         }
         return Set(verdict.failingAttributes)
+    }
+
+    /// When the verdict is showing, the three selected cards on the board
+    /// pick up a thin colored outline matching the verdict — green for a
+    /// valid trio, red for an invalid one. Connects the verdict card's
+    /// claim back to the literal cards the player tapped.
+    private func verdictOutlineColor(for card: SetCard) -> Color? {
+        guard let verdict = controller.verdict,
+              controller.selectedIds.contains(card.id) else {
+            return nil
+        }
+        return verdict.isSet ? .green : .red
     }
 
 }

@@ -19,6 +19,8 @@ struct TutorialVerdictCard: View {
     let explanation: SetExplanation
     let onDismiss: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private static let cornerRadius: CGFloat = 16
     private static let miniCardWidth: CGFloat = 44
     private static let miniCardHeight: CGFloat = 58
@@ -35,7 +37,7 @@ struct TutorialVerdictCard: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .background(.regularMaterial, in: .rect(cornerRadius: Self.cornerRadius))
+        .background(paperFolioColor, in: .rect(cornerRadius: Self.cornerRadius))
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius)
                 .strokeBorder(borderColor.opacity(0.5), lineWidth: 2)
@@ -49,17 +51,23 @@ struct TutorialVerdictCard: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: explanation.isSet ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .font(.title3)
-                .foregroundStyle(explanation.isSet ? .green : .red)
-            Text(explanation.isSet ? "It's a trio!" : "Not a trio")
-                .font(.headline)
+        HStack(spacing: 0) {
+            Text(explanation.isSet ? "Trio." : "Not a trio")
+                .font(.system(.title2, design: .rounded).weight(.heavy))
                 .foregroundStyle(headerTextColor)
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(explanation.isSet ? "Valid trio" : "Not a trio")
+    }
+
+    // Cream/slate paper-folio tint matching `boardBackground()`. Duplicated
+    // here so the verdict card fill blends into the board surface instead of
+    // floating as a frosted material panel.
+    private var paperFolioColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.075, green: 0.075, blue: 0.090)
+            : Color(red: 0.955, green: 0.940, blue: 0.910)
     }
 
     private var headerTextColor: Color {
@@ -212,6 +220,8 @@ private struct AttributeGlyph: View {
             Text(card.count.numericDigit)
                 .font(.system(.title3, design: .rounded).bold())
                 .foregroundStyle(.primary)
+                .monospacedDigit()
+                .frame(width: 26, height: 26)
         case .color:
             Circle()
                 .fill(card.color.color)
@@ -238,23 +248,41 @@ private struct VerdictPill: View {
     let outcome: AttributeOutcome
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption2.bold())
+        HStack(spacing: 6) {
             Text(text)
-                .font(.caption.weight(.semibold))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(color)
+                .monospacedDigit()
+            bar
         }
-        .foregroundStyle(color)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.15), in: .capsule)
+    }
+
+    // Solid filled bar for unified outcomes; dashed path for mixed so the
+    // "broken connection" reads instantly at small size. The capsule fill
+    // auto-rounds at 3pt height, matching the dashed path's `.round` line
+    // caps for visual consistency.
+    private var bar: some View {
+        Group {
+            if outcome == .mixed {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: 1.5))
+                    path.addLine(to: CGPoint(x: 32, y: 1.5))
+                }
+                .stroke(style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [4, 3]))
+                .foregroundStyle(color)
+            } else {
+                Capsule()
+                    .fill(color)
+            }
+        }
+        .frame(width: 32, height: 3)
     }
 
     private var text: String {
         switch outcome {
         case .allSame: return "all same"
         case .allDifferent: return "all different"
-        case .mixed: return "MIXED"
+        case .mixed: return "mixed"
         }
     }
 
@@ -262,13 +290,6 @@ private struct VerdictPill: View {
         switch outcome {
         case .allSame, .allDifferent: return .green
         case .mixed: return .red
-        }
-    }
-
-    private var icon: String {
-        switch outcome {
-        case .allSame, .allDifferent: return "checkmark"
-        case .mixed: return "xmark"
         }
     }
 }
