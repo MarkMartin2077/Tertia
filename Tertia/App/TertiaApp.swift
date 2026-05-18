@@ -18,6 +18,7 @@ struct TertiaApp: App {
     @State private var feedback = FeedbackService()
     @State private var music = MusicService()
     @State private var gameCenter = GameCenterService()
+    @State private var tutorialAnalytics = TutorialAnalytics()
 
     init() {
         let high = HighScoreStore()
@@ -50,6 +51,7 @@ struct TertiaApp: App {
                 .environment(feedback)
                 .environment(music)
                 .environment(gameCenter)
+                .environment(tutorialAnalytics)
                 .gameCenterAuthenticationCover(service: gameCenter)
                 .task {
                     gameCenter.authenticate()

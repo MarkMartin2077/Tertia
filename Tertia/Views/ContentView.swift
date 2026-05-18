@@ -13,19 +13,23 @@ enum AppTab: Hashable {
 
 struct ContentView: View {
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+    @AppStorage("hasFinishedTutorial") private var hasFinishedTutorial = false
+    @AppStorage("hasSkippedTutorial") private var hasSkippedTutorial = false
     @Environment(GameCenterService.self) private var gameCenter
     @Environment(HighScoreStore.self) private var highScoreStore
     @Environment(DailyStore.self) private var dailyStore
     @State private var selectedTab: AppTab = .play
     @State private var requestedPlayMode: GameMode?
     @State private var requestedInvite: PendingMatchInvite?
+    @State private var requestedTutorialSource: TutorialAnalytics.Source?
 
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab("Play", systemImage: "gamecontroller.fill", value: AppTab.play) {
                 PlayCoordinator(
                     requestedMode: $requestedPlayMode,
-                    requestedInvite: $requestedInvite
+                    requestedInvite: $requestedInvite,
+                    requestedTutorialSource: $requestedTutorialSource
                 )
             }
             Tab("Stats", systemImage: "chart.bar.fill", value: AppTab.stats) {
@@ -36,6 +40,7 @@ struct ContentView: View {
             }
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 SettingsView(onReplayTutorial: {
+                    requestedTutorialSource = .settingsReplay
                     requestedPlayMode = .tutorial
                     selectedTab = .play
                 })
@@ -43,6 +48,16 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: showingOnboarding) {
             OnboardingView()
+        }
+        .onChange(of: hasCompletedOnboarding) { _, completed in
+            // First-run auto-launch: the moment onboarding finishes, drop
+            // the player into the tutorial. Skip if they've already
+            // finished or explicitly skipped it (Settings replay path —
+            // never re-trap a player who opted out).
+            guard completed, !hasFinishedTutorial, !hasSkippedTutorial else { return }
+            requestedTutorialSource = .firstRunAutoLaunch
+            requestedPlayMode = .tutorial
+            selectedTab = .play
         }
         .onChange(of: gameCenter.isAuthenticated) { _, newValue in
             guard newValue else { return }

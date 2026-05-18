@@ -8,6 +8,10 @@
 import SwiftUI
 
 struct TutorialView: View {
+    /// Where this tutorial run was initiated from. Surfaces in the
+    /// `tutorial_started` analytics event so the funnel can distinguish
+    /// auto-launched first-run cohorts from voluntary re-entries.
+    let source: TutorialAnalytics.Source
     /// `nextMode` is non-nil only when the user tapped "Play Normal" from
     /// the completion sheet, so the coordinator can immediately launch a
     /// fresh game of that mode.
@@ -17,7 +21,12 @@ struct TutorialView: View {
     @State private var showSkipConfirmation = false
     @State private var showCapstoneTitleCard = false
     @State private var pulseToken = 0
+    /// Session-scoped wrong-attempt counter for the current puzzle.
+    /// Resets on advance. Drives the `attempt` field on the
+    /// `tutorial_puzzle_wrong` analytics event.
+    @State private var wrongAttemptsThisPuzzle: Int = 0
     @Environment(FeedbackService.self) private var feedback
+    @Environment(TutorialAnalytics.self) private var analytics
 
     private let cardSpacing: CGFloat = 8
 
@@ -74,15 +83,24 @@ struct TutorialView: View {
                 isPresented: $showSkipConfirmation,
                 titleVisibility: .visible
             ) {
-                Button("Skip") { controller.skip() }
+                Button("Skip") {
+                    analytics.tutorialSkipped(at: controller.currentIndex + 1)
+                    controller.skip()
+                }
                 Button("Keep going", role: .cancel) {}
             } message: {
                 Text("You can replay it from Settings anytime.")
             }
             .sheet(isPresented: completionSheetBinding) {
                 TutorialCompletionSheet(
-                    onPlayNormal: { onExit(true, .normal) },
-                    onBackToMenu: { onExit(true, nil) }
+                    onPlayNormal: {
+                        analytics.completionChoice(.playNormal)
+                        onExit(true, .normal)
+                    },
+                    onBackToMenu: {
+                        analytics.completionChoice(.backToMenu)
+                        onExit(true, nil)
+                    }
                 )
                 .interactiveDismissDisabled()
                 .presentationDetents([.medium])
@@ -91,13 +109,28 @@ struct TutorialView: View {
                 // doesn't bleed through and wash out the secondary button.
                 .presentationBackground(Color(.systemBackground))
             }
+            .onAppear {
+                analytics.tutorialStarted(source: source)
+                analytics.puzzleReached(controller.currentIndex + 1)
+            }
             .onChange(of: controller.isComplete) { _, isDone in
+                if isDone && controller.finishedNaturally {
+                    analytics.tutorialCompleted()
+                }
                 // Skip path bypasses the completion sheet — exit immediately.
                 if isDone && !controller.finishedNaturally {
                     onExit(false, nil)
                 }
             }
+            .onChange(of: controller.verdict) { _, newVerdict in
+                guard let v = newVerdict, !v.isSet else { return }
+                wrongAttemptsThisPuzzle += 1
+                analytics.puzzleWrong(controller.currentIndex + 1,
+                                      attemptNumber: wrongAttemptsThisPuzzle)
+            }
             .onChange(of: controller.currentIndex) { _, newIndex in
+                wrongAttemptsThisPuzzle = 0
+                analytics.puzzleReached(newIndex + 1)
                 if newIndex == TutorialPuzzles.count - 1 {
                     withAnimation(.easeOut(duration: 0.3)) {
                         showCapstoneTitleCard = true
@@ -364,6 +397,7 @@ struct TutorialView: View {
 }
 
 #Preview {
-    TutorialView(onExit: { _, _ in })
+    TutorialView(source: .modeSelectTap, onExit: { _, _ in })
+        .environment(TutorialAnalytics())
         .environment(FeedbackService())
 }

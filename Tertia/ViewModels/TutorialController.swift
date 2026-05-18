@@ -40,6 +40,13 @@ final class TutorialController {
     @AppStorage("tutorialFurthestPuzzleReached")
     private var furthestPuzzleReached: Int = 0
 
+    /// True once the player has skipped the tutorial at any point.
+    /// Combined with `hasFinishedTutorial`, gates the first-run auto-launch
+    /// in `ContentView` — never re-trap a player who already opted out.
+    @ObservationIgnored
+    @AppStorage("hasSkippedTutorial")
+    private var hasSkippedTutorial: Bool = false
+
     var currentPuzzle: TutorialPuzzle {
         precondition(
             TutorialPuzzles.all.indices.contains(currentIndex),
@@ -92,6 +99,7 @@ final class TutorialController {
     func skip() {
         finishedNaturally = false
         isComplete = true
+        hasSkippedTutorial = true
     }
 
     private func evaluate() {

@@ -13,9 +13,16 @@ struct PlayCoordinator: View {
     @AppStorage("hasFinishedTutorial") private var hasFinishedTutorial: Bool = false
     @Binding var requestedMode: GameMode?
     @Binding var requestedInvite: PendingMatchInvite?
+    /// Optional external override of the tutorial entry source — set by
+    /// `ContentView` when launching tutorial from Settings replay or the
+    /// first-run auto-launch path. `nil` means "user tapped the mode card."
+    @Binding var requestedTutorialSource: TutorialAnalytics.Source?
     @Environment(GameCenterService.self) private var gameCenter
     @State private var activeMode: GameMode?
-    @State private var showTutorial = false
+    /// Non-nil means the tutorial fullScreenCover is showing. Carries the
+    /// entry source so analytics can distinguish auto-launch / mode-card
+    /// tap / Settings replay cohorts.
+    @State private var tutorialSource: TutorialAnalytics.Source?
     @State private var versusFlow: VersusFlow?
     @State private var matchmakingError: MatchmakingError?
     /// Set when the user taps Versus while signed out of Game Center.
@@ -31,10 +38,12 @@ struct PlayCoordinator: View {
 
     init(
         requestedMode: Binding<GameMode?> = .constant(nil),
-        requestedInvite: Binding<PendingMatchInvite?> = .constant(nil)
+        requestedInvite: Binding<PendingMatchInvite?> = .constant(nil),
+        requestedTutorialSource: Binding<TutorialAnalytics.Source?> = .constant(nil)
     ) {
         self._requestedMode = requestedMode
         self._requestedInvite = requestedInvite
+        self._requestedTutorialSource = requestedTutorialSource
     }
 
     var body: some View {
@@ -46,9 +55,9 @@ struct PlayCoordinator: View {
         .fullScreenCover(item: $activeMode) { mode in
             GameView(mode: mode, onExit: { activeMode = nil })
         }
-        .fullScreenCover(isPresented: $showTutorial) {
-            TutorialView(onExit: { completedNaturally, nextMode in
-                showTutorial = false
+        .fullScreenCover(item: $tutorialSource) { source in
+            TutorialView(source: source, onExit: { completedNaturally, nextMode in
+                tutorialSource = nil
                 if completedNaturally {
                     hasFinishedTutorial = true
                 }
@@ -221,8 +230,12 @@ struct PlayCoordinator: View {
         guard mode != .versus else { return }
         if mode == .tutorial {
             // Tutorial routes through its own cover and isn't a "last played"
-            // mode — it's an on-ramp, not a replayable mode.
-            showTutorial = true
+            // mode — it's an on-ramp, not a replayable mode. Source defaults
+            // to mode-card tap; external callers (Settings replay, first-run
+            // auto-launch) can override via `requestedTutorialSource`.
+            let source = requestedTutorialSource ?? .modeSelectTap
+            requestedTutorialSource = nil
+            tutorialSource = source
             return
         }
         lastGameModeRaw = mode.rawValue
