@@ -75,6 +75,13 @@ final class VersusGame: Identifiable {
 
     private(set) var hasReceivedDeck: Bool = false
 
+    /// Ordered list of every successful claim during the match. Captured at
+    /// the top of `applyValidMatch` so the snapshot is pre-mutation — the
+    /// claimed trio still sits in `boardSnapshot`. Each peer builds its own
+    /// copy; entries are equal modulo display-name perspective. Powers the
+    /// post-match history view.
+    private(set) var claimHistory: [VersusClaimEvent] = []
+
     /// Lifecycle phase. `awaitingConfirmation` is the pre-game popup,
     /// `playing` is active gameplay, `ended` is terminal (either with an
     /// outcome from gameplay or with `outcome == nil` if the match was
@@ -502,6 +509,14 @@ final class VersusGame: Identifiable {
     /// authoritative board state. If the claimer is the remote player,
     /// kicks off the 1.5s opponent-claim overlay before the cards dissolve.
     private func applyValidMatch(cards: [SetCard], by claimer: VersusPlayerID, at claimedAt: Date) {
+        // Snapshot the board BEFORE any mutation so the post-match history
+        // view can show the trio in its original context. We pair this with
+        // the score-after values appended after mutation below — single
+        // capture point keeps host/guest histories in sync.
+        let boardSnapshot = setGame.boardSlots
+        let claimerIsLocal = (claimer == localPlayerID)
+        let claimerName = claimerIsLocal ? localDisplayName : remoteDisplayName
+
         if claimer != localPlayerID {
             triggerOpponentClaimEffect(cards: cards, by: claimer, at: claimedAt)
         }
@@ -563,6 +578,24 @@ final class VersusGame: Identifiable {
         } else {
             guestLastResolveAt = claimedAt
         }
+
+        // Record this claim in the post-match history. The snapshot was
+        // taken at the top of this method (pre-mutation); the score
+        // numbers are post-mutation so the history view can show a
+        // running scoreboard alongside each stage.
+        claimHistory.append(VersusClaimEvent(
+            id: UUID(),
+            claimer: claimer,
+            claimerDisplayName: claimerName,
+            claimerIsLocal: claimerIsLocal,
+            boardSnapshot: boardSnapshot,
+            trio: cards,
+            claimedAt: claimedAt,
+            hostScoreAfter: hostScore,
+            guestScoreAfter: guestScore,
+            hostTriosAfter: hostTrios,
+            guestTriosAfter: guestTrios
+        ))
 
         evaluateGameOver()
     }

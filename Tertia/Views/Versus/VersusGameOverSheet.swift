@@ -17,6 +17,8 @@ struct VersusGameOverSheet: View {
     @Environment(FeedbackService.self) private var feedback
     @Environment(VersusStore.self) private var versusStore
 
+    @State private var showMatchHistory = false
+
     init(
         game: VersusGame,
         onDone: @escaping () -> Void,
@@ -71,6 +73,20 @@ struct VersusGameOverSheet: View {
                 onDone: onDone,
                 onFindNewMatch: onFindNewMatch
             )
+
+            // Secondary review link — sits below the rematch CTAs so it
+            // doesn't compete for attention. Only meaningful when the match
+            // actually had successful claims to review.
+            if !game.claimHistory.isEmpty {
+                Button {
+                    showMatchHistory = true
+                } label: {
+                    Label("Review match", systemImage: "rectangle.stack")
+                        .font(.subheadline.weight(.medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,6 +101,9 @@ struct VersusGameOverSheet: View {
             }
         }
         .accessibilityAddTraits(.isModal)
+        .sheet(isPresented: $showMatchHistory) {
+            VersusMatchHistoryView(game: game, onClose: { showMatchHistory = false })
+        }
         .onAppear {
             playOutcomeFeedback()
         }
