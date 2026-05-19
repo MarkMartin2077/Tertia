@@ -67,9 +67,10 @@ struct TutorialView: View {
                 if let verdict = controller.verdict {
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        TutorialVerdictCard(
+                        VerdictCard(
                             cards: controller.selectedCards,
                             explanation: verdict,
+                            accentColor: GameMode.tutorial.accentColor,
                             onDismiss: { handleVerdictDismiss(verdict: verdict) }
                         )
                     }

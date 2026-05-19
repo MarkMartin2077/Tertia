@@ -115,16 +115,40 @@ struct GameView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                headerRow
-                gridArea
-                    .overlay {
-                        if shouldShowDealThreeOverlay {
-                            dealThreeOverlay
-                                .transition(.scale(scale: 0.85).combined(with: .opacity))
+            ZStack {
+                VStack(spacing: 0) {
+                    headerRow
+                    gridArea
+                        .overlay {
+                            if shouldShowDealThreeOverlay {
+                                dealThreeOverlay
+                                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                            }
                         }
+                        .animation(.spring(response: 0.45, dampingFraction: 0.78), value: shouldShowDealThreeOverlay)
+                }
+
+                // Practice verdict overlays the bottom of the board rather
+                // than pushing the grid via `safeAreaInset`. The visual
+                // matrix verdict is ~3x taller than the old bar — a safe
+                // area inset would shrink the cards into unreadable scraps.
+                if shouldShowPracticeVerdict {
+                    let selected = Array(game.selectedCards)
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        VerdictCard(
+                            cards: selected,
+                            explanation: explain(selected),
+                            accentColor: mode.accentColor,
+                            onDismiss: {
+                                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                                    game.acknowledgeSelection()
+                                }
+                            }
+                        )
                     }
-                    .animation(.spring(response: 0.45, dampingFraction: 0.78), value: shouldShowDealThreeOverlay)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
             .overlay {
                 CountdownOverlay(value: countdownValue)
@@ -135,21 +159,6 @@ struct GameView: View {
             .blur(radius: showGameOver ? 2 : 0)
             .animation(.default, value: showGameOver)
             .tint(mode.accentColor)
-            .safeAreaInset(edge: .bottom) {
-                if shouldShowPracticeVerdict {
-                    let selected = Array(game.selectedCards)
-                    PracticeVerdictBar(
-                        cards: selected,
-                        explanation: explain(selected),
-                        onDismiss: {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                                game.acknowledgeSelection()
-                            }
-                        }
-                    )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: shouldShowPracticeVerdict)
             .toolbar { toolbarContent }
             .alert("No trios on the board", isPresented: $showNoHintAlert) {

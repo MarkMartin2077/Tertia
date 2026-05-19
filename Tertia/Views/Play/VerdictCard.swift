@@ -1,22 +1,27 @@
 //
-//  TutorialVerdictCard.swift
+//  VerdictCard.swift
 //  Tertia
 //
 //  Created by Mark Martin on 5/17/26.
+//  Renamed from TutorialVerdictCard on 5/18/26 — now used by any mode
+//  that wants the visual matrix verdict (Tutorial, Practice).
 //
 
 import SwiftUI
 
-/// Visual verdict panel shown in tutorial mode. Replaces the text-heavy
-/// `PracticeVerdictBar` with a matrix that mirrors the actual attribute values
-/// on the selected cards — new players can map "Shape: all different" back to
-/// the triangle / circle / square they tapped without translation.
+/// Visual verdict panel for any game mode that wants per-attribute analysis
+/// of a selected trio. Mirrors the actual attribute values on the cards —
+/// players can map "Shape: all different" back to the triangle / circle /
+/// square they tapped without translation.
 ///
-/// Always requires an explicit "Got it" tap; tutorial pacing relies on the
-/// learner finishing reading before the next puzzle slides in.
-struct TutorialVerdictCard: View {
+/// Always requires an explicit "Got it" tap; the verdict carries teaching
+/// content the player should finish reading before the next state.
+struct VerdictCard: View {
     let cards: [SetCard]
     let explanation: SetExplanation
+    /// The mode's accent color, used to tint the "Got it" CTA so the panel
+    /// reads as native to its host mode (indigo in tutorial, mint in practice).
+    let accentColor: Color
     let onDismiss: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -71,7 +76,7 @@ struct TutorialVerdictCard: View {
     }
 
     private var headerTextColor: Color {
-        explanation.isSet ? GameMode.tutorial.accentColor : .red
+        explanation.isSet ? accentColor : .red
     }
 
     private var borderColor: Color {
@@ -117,7 +122,7 @@ struct TutorialVerdictCard: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.regular)
-        .tint(GameMode.tutorial.accentColor)
+        .tint(accentColor)
     }
 }
 
@@ -308,45 +313,48 @@ private extension CardCount {
 
 // MARK: - Previews
 
-#Preview("Valid trio") {
+#Preview("Tutorial — Valid trio") {
     let cards = [
         SetCard(shape: .circle, count: .one, color: .red, fill: .filled),
         SetCard(shape: .square, count: .two, color: .green, fill: .empty),
         SetCard(shape: .triangle, count: .three, color: .blue, fill: .rightHalf)
     ]
-    TutorialVerdictCard(
+    VerdictCard(
         cards: cards,
         explanation: explain(cards),
+        accentColor: GameMode.tutorial.accentColor,
         onDismiss: {}
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     .background(Color(red: 0.955, green: 0.940, blue: 0.910))
 }
 
-#Preview("Mixed fill only") {
+#Preview("Practice — Mixed fill") {
     let cards = [
         SetCard(shape: .circle, count: .one, color: .red, fill: .filled),
         SetCard(shape: .circle, count: .one, color: .red, fill: .filled),
         SetCard(shape: .circle, count: .one, color: .red, fill: .empty)
     ]
-    TutorialVerdictCard(
+    VerdictCard(
         cards: cards,
         explanation: explain(cards),
+        accentColor: GameMode.practice.accentColor,
         onDismiss: {}
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     .background(Color(red: 0.955, green: 0.940, blue: 0.910))
 }
 
-#Preview("Mixed color and shape") {
+#Preview("Practice — Mixed color and shape") {
     let cards = [
         SetCard(shape: .circle, count: .two, color: .red, fill: .filled),
         SetCard(shape: .square, count: .two, color: .green, fill: .filled),
         SetCard(shape: .triangle, count: .two, color: .red, fill: .filled)
     ]
-    TutorialVerdictCard(
+    VerdictCard(
         cards: cards,
         explanation: explain(cards),
+        accentColor: GameMode.practice.accentColor,
         onDismiss: {}
     )
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
