@@ -15,7 +15,7 @@ import Foundation
 /// pre-mutation (the trio is still on the board when we copy `boardSlots`).
 /// Both host and guest end up appending — host directly after self-arbitrating,
 /// guest after applying the host's authoritative result.
-nonisolated struct VersusClaimEvent: Identifiable, Hashable {
+nonisolated struct VersusClaimEvent: Identifiable, Hashable, Codable {
     /// Equal to the originating `claimID` so duplicate-claim handling
     /// stays consistent with the rest of the arbitration pipeline.
     let id: UUID

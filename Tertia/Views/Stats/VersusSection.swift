@@ -191,13 +191,21 @@ private struct VersusEmptyState: View {
 private struct RecentVersusMatchesList: View {
     let matches: [VersusMatchRecord]
 
+    /// Match the user tapped to review. Non-nil → history sheet is shown.
+    /// Only set for matches with a non-empty `claimHistory`; older records
+    /// and forfeit-on-launch matches have nothing to review.
+    @State private var reviewingMatch: VersusMatchRecord?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Recent Matches")
                 .font(.headline)
             VStack(spacing: 0) {
                 ForEach(matches.enumerated(), id: \.element.id) { index, match in
-                    VersusMatchRow(match: match)
+                    VersusMatchRow(match: match) {
+                        guard !match.claimHistory.isEmpty else { return }
+                        reviewingMatch = match
+                    }
                     if index < matches.count - 1 {
                         Divider()
                     }
@@ -211,11 +219,24 @@ private struct RecentVersusMatchesList: View {
                     .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
             }
         }
+        .sheet(item: $reviewingMatch) { match in
+            VersusMatchHistoryView(
+                history: match.claimHistory,
+                variant: match.variant,
+                isHost: match.wasHost,
+                remoteDisplayName: match.opponentDisplayName ?? "Opponent",
+                onClose: { reviewingMatch = nil }
+            )
+        }
     }
 }
 
 private struct VersusMatchRow: View {
     let match: VersusMatchRecord
+    /// Fired when the row is tapped. Caller decides whether to surface a
+    /// review sheet — rows for matches with no recorded history should
+    /// no-op here.
+    let onTap: () -> Void
 
     private var opponentName: String {
         match.opponentDisplayName ?? "Opponent"
@@ -227,27 +248,42 @@ private struct VersusMatchRow: View {
         return formatter.localizedString(for: match.date, relativeTo: Date())
     }
 
+    private var canReview: Bool { !match.claimHistory.isEmpty }
+
     var body: some View {
-        HStack(spacing: 12) {
-            VersusOutcomeBadge(outcome: match.outcome)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(opponentName)
-                    .font(.subheadline.bold())
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Text("\(match.yourScore)–\(match.opponentScore)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                VersusOutcomeBadge(outcome: match.outcome)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(opponentName)
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .foregroundStyle(.primary)
+                    Text("\(match.yourScore)–\(match.opponentScore)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(relativeText)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    if canReview {
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
             }
-            Spacer()
-            Text(relativeText)
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+            .padding(.vertical, 10)
         }
-        .padding(.vertical, 10)
+        .buttonStyle(.plain)
+        .disabled(!canReview)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(opponentName), \(outcomeText), score \(match.yourScore) to \(match.opponentScore), \(relativeText)")
+        .accessibilityHint(canReview ? "Double tap to review the match" : "")
     }
 
     private var outcomeText: String {

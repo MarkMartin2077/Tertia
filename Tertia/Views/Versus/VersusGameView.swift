@@ -234,7 +234,9 @@ struct VersusGameView: View {
             yourTrios: game.localTrios,
             opponentTrios: game.remoteTrios,
             outcome: outcome,
-            variant: game.variant
+            variant: game.variant,
+            wasHost: game.isHost,
+            claimHistory: game.claimHistory
         )
         versusStore.record(record)
         versusBestsStore.record(

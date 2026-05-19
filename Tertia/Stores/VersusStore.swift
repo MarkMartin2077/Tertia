@@ -26,6 +26,16 @@ struct VersusMatchRecord: Codable, Identifiable, Equatable {
     /// Which versus variant this match used. Pre-Phase 4 records (saved
     /// before this field existed) decode as `.normal` — see init(from:).
     let variant: VersusVariant
+    /// Whether the local player was the host of the match. Needed by the
+    /// post-match history view to map host/guest score fields on each
+    /// `VersusClaimEvent` back to "you"/"opponent." Records saved before
+    /// this field existed decode as `true` arbitrarily — those records
+    /// also have an empty `claimHistory` so the value is unused.
+    let wasHost: Bool
+    /// Every successful claim during the match in chronological order.
+    /// Empty for matches recorded before this field existed and for
+    /// outcomes that ended without any claims (forfeit-on-launch, etc.).
+    let claimHistory: [VersusClaimEvent]
 
     init(
         date: Date = .now,
@@ -36,6 +46,8 @@ struct VersusMatchRecord: Codable, Identifiable, Equatable {
         opponentTrios: Int,
         outcome: VersusOutcome,
         variant: VersusVariant = .normal,
+        wasHost: Bool = true,
+        claimHistory: [VersusClaimEvent] = [],
         id: UUID = UUID()
     ) {
         self.id = id
@@ -47,16 +59,19 @@ struct VersusMatchRecord: Codable, Identifiable, Equatable {
         self.opponentTrios = opponentTrios
         self.outcome = outcome
         self.variant = variant
+        self.wasHost = wasHost
+        self.claimHistory = claimHistory
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, date, opponentDisplayName, yourScore, opponentScore
         case yourTrios, opponentTrios, outcome, variant
+        case wasHost, claimHistory
     }
 
-    /// Custom decode so persisted records from before Phase 4 (no
-    /// `variant` field) load as `.normal` rather than failing the entire
-    /// `[VersusMatchRecord]` decode and wiping history.
+    /// Custom decode so older records (no `variant`, no `wasHost`, no
+    /// `claimHistory`) load with sensible defaults rather than failing
+    /// the entire `[VersusMatchRecord]` decode and wiping history.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decode(UUID.self, forKey: .id)
@@ -68,6 +83,8 @@ struct VersusMatchRecord: Codable, Identifiable, Equatable {
         self.opponentTrios = try container.decode(Int.self, forKey: .opponentTrios)
         self.outcome = try container.decode(VersusOutcome.self, forKey: .outcome)
         self.variant = try container.decodeIfPresent(VersusVariant.self, forKey: .variant) ?? .normal
+        self.wasHost = try container.decodeIfPresent(Bool.self, forKey: .wasHost) ?? true
+        self.claimHistory = try container.decodeIfPresent([VersusClaimEvent].self, forKey: .claimHistory) ?? []
     }
 }
 
