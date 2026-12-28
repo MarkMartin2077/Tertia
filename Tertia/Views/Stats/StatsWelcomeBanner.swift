@@ -21,7 +21,7 @@ struct StatsWelcomeBanner: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your stats live here")
                         .font(.headline)
-                    Text("Build a streak with the Daily Puzzle, or chase a high score in Time Attack. The charts below fill in as you go.")
+                    Text("Build a streak with the Daily Puzzle, or chase a high score in Time Attack. Your progress appears here as you play.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -30,7 +30,7 @@ struct StatsWelcomeBanner: View {
                 Button {
                     onPlay(.daily)
                 } label: {
-                    Label("Today's Daily", systemImage: "calendar")
+                    Label("Play Daily", systemImage: "calendar")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

@@ -22,24 +22,11 @@ struct TimeAttackTrendChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header
+            CardTitle(title: "Score Trend", detail: "Last ^[\(sorted.count) run](inflect: true)")
             if sorted.isEmpty {
                 emptyState
             } else {
                 chart
-            }
-        }
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Time Attack Trend")
-                .font(.headline)
-            Spacer()
-            if let best = personalBest {
-                Text("Best: \(best)")
-                    .font(.caption.bold())
-                    .foregroundStyle(.orange)
             }
         }
     }
@@ -76,8 +63,8 @@ struct TimeAttackTrendChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .annotation(position: .top, alignment: .leading) {
                         Text("Best \(best)")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.orange)
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
                     }
             }
         }
@@ -90,7 +77,10 @@ struct TimeAttackTrendChart: View {
                 AxisValueLabel(format: .dateTime.month(.abbreviated).day())
             }
         }
-        .frame(height: 180)
+        .frame(minHeight: 180, maxHeight: .infinity)
+        // Larger axis labels would overlap.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Time Attack score trend")
         .accessibilityValue(trendSummary)
     }

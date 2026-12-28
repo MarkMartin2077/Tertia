@@ -32,6 +32,7 @@ struct TertiaApp: App {
             sessions: sessions,
             versus: versus
         )
+        Mastery.countPastVersus(versus.matches)
         _highScoreStore = State(initialValue: high)
         _dailyStore = State(initialValue: daily)
         _sessionStore = State(initialValue: sessions)

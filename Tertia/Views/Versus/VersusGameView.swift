@@ -239,6 +239,7 @@ struct VersusGameView: View {
             claimHistory: game.claimHistory
         )
         versusStore.record(record)
+        Mastery.recordVersus(trios: record.yourTrios)
         versusBestsStore.record(
             outcome: outcome,
             localFastestSetSeconds: game.localFastestSetSeconds,
