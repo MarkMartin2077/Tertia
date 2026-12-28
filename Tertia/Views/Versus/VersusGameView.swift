@@ -51,7 +51,7 @@ struct VersusGameView: View {
     /// How long the user can be backgrounded before we record a forfeit.
     /// Mirrors `MatchSession.disconnectGrace` so the local-side grace and
     /// the peer-side watchdog land at roughly the same moment.
-    private let backgroundForfeitGrace: Duration = .seconds(20)
+    private let backgroundForfeitGrace: Duration = .seconds(VersusGame.maxAbsence)
 
     private let columnCount = 3
     private let cardSpacing: CGFloat = 6
@@ -262,6 +262,10 @@ struct VersusGameView: View {
         @unknown default:            break
         }
 
+        if phase == .active {
+            Task { await game.resume() }
+        }
+
         guard game.outcome == nil else { return }
 
         switch phase {
@@ -272,6 +276,7 @@ struct VersusGameView: View {
                 Task { await game.declineMatch() }
                 return
             }
+            game.suspend()
             backgroundForfeitTask?.cancel()
             let grace = backgroundForfeitGrace
             backgroundForfeitTask = Task { @MainActor in

@@ -13,6 +13,7 @@ private struct PulseValues {
 }
 
 struct SetCardLayoutView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let card: SetCard
     /// When `nil` (the default for board cards), the size is picked from
     /// the horizontal size class — 32pt on iPhone-class containers, 64pt
@@ -83,14 +84,14 @@ struct SetCardLayoutView: View {
             )
             .keyframeAnimator(
                 initialValue: PulseValues(scale: 1.0, opacity: 1.0),
-                trigger: pulseToken
+                trigger: reduceMotion ? 0 : pulseToken
             ) { content, value in
                 content
                     .scaleEffect(value.scale)
                     .opacity(value.opacity)
             } keyframes: { _ in
                 KeyframeTrack(\.scale) {
-                    if pulsesShape {
+                    if pulsesShape && !reduceMotion {
                         CubicKeyframe(1.08, duration: 0.18)
                         CubicKeyframe(1.0, duration: 0.18)
                         CubicKeyframe(1.08, duration: 0.18)
@@ -100,7 +101,7 @@ struct SetCardLayoutView: View {
                     }
                 }
                 KeyframeTrack(\.opacity) {
-                    if pulsesColor {
+                    if pulsesColor && !reduceMotion {
                         CubicKeyframe(0.4, duration: 0.18)
                         CubicKeyframe(1.0, duration: 0.18)
                         CubicKeyframe(0.4, duration: 0.18)

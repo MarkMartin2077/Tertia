@@ -29,7 +29,12 @@ class SetGame {
     /// Active combo multiplier. Resets to 1 on stall or invalid in non-practice.
     var multiplier: Int = 1
 
-    /// Highest multiplier reached this session — surfaced on the game-over sheet.
+    private(set) var mistakes = 0
+    private(set) var hintsUsed = 0
+    private(set) var failingCounts: [CardAttribute: Int] = [:]
+    private var chain = 0
+
+    /// Number of consecutive fast matches, independent of the ×3 scoring cap.
     var longestStreak: Int = 0
 
     /// Smallest time-to-set this session in seconds. Nil until first set.
@@ -46,7 +51,7 @@ class SetGame {
     /// Set by the view layer via `markGameEnded(at:)`.
     var gameEndedAt: Date? = nil
 
-    private var lastSetAt: Date? = nil
+    private(set) var lastSetAt: Date? = nil
     private var lastBoardChangeAt: Date = .now
 
     var hasInvalidSelection: Bool {
@@ -216,6 +221,10 @@ class SetGame {
     private func resetSessionStats(now: Date = .now) {
         multiplier = 1
         longestStreak = 0
+        mistakes = 0
+        hintsUsed = 0
+        failingCounts = [:]
+        chain = 0
         fastestSetSeconds = nil
         totalSetsFound = 0
         gameStartedAt = now
@@ -274,10 +283,12 @@ class SetGame {
 
         // Third tap completed an invalid trio — non-practice modes break the combo
         // immediately so the user feels the cost of a wrong pick.
-        if selectedCards.count == SetGame.setSize,
-           !explanation.isSet,
-           mode != .practice {
-            multiplier = 1
+        if selectedCards.count == Self.setSize, !explanation.isSet {
+            mistakes += 1
+            for attribute in explanation.failingAttributes {
+                failingCounts[attribute, default: 0] += 1
+            }
+            if mode != .practice { resetCombo() }
         }
 
         guard explanation.isSet else { return }
@@ -308,11 +319,12 @@ class SetGame {
     /// so the awarded points reflect the freshly-applied multiplier.
     private func registerValidSet(at now: Date) {
         if let last = lastSetAt, now.timeIntervalSince(last) <= comboWindow {
-            multiplier = min(multiplier + 1, 3)
+            chain += 1
         } else {
-            multiplier = 1
+            chain = 1
         }
-        longestStreak = max(longestStreak, multiplier)
+        multiplier = min(chain, 3)
+        longestStreak = max(longestStreak, chain)
 
         let solveTime = now.timeIntervalSince(lastBoardChangeAt)
         if solveTime > 0 {
@@ -321,6 +333,28 @@ class SetGame {
 
         totalSetsFound += 1
         lastSetAt = now
+    }
+
+    private func resetCombo() {
+        multiplier = 1
+        lastSetAt = nil
+        chain = 0
+    }
+
+    func expireCombo(now: Date = .now) {
+        if let lastSetAt, now.timeIntervalSince(lastSetAt) >= comboWindow {
+            resetCombo()
+        }
+    }
+
+    func startPlaying(now: Date = .now) {
+        gameStartedAt = now
+        lastBoardChangeAt = now
+    }
+
+    func dealUntilPlayable() {
+        guard gameEndedAt == nil else { return }
+        while canDealThree { dealThreeMore() }
     }
 
     func isSet(_ cards: [SetCard]) -> Bool {
@@ -350,8 +384,9 @@ class SetGame {
 
     @discardableResult
     func showHint() -> Bool {
-        guard canShowHint else { return false }
+        guard gameEndedAt == nil, canShowHint else { return false }
         guard let foundSet = findSetOnBoard() else { return false }
+        hintsUsed += 1
         withAnimation {
             selectedCards = Set(foundSet.prefix(2))
         }

@@ -421,6 +421,10 @@ struct VersusGameTests {
         await guestGame.start()
         try await tick()
 
+        await hostGame.acceptMatch()
+        await guestGame.acceptMatch()
+        try await tick()
+
         await guestGame.forfeit()
         try await tick()
 
@@ -754,16 +758,19 @@ struct VersusGameTests {
         hostGame.setGame.deck = []
         guestGame.setGame.deck = []
 
-        // Plant trio1 at the head of the board and have host claim it.
-        let trio1 = [
-            SetCard(shape: .circle, count: .one, color: .red, fill: .filled),
-            SetCard(shape: .square, count: .two, color: .green, fill: .empty),
-            SetCard(shape: .triangle, count: .three, color: .blue, fill: .rightHalf)
-        ]
-        for (i, card) in trio1.enumerated() {
-            hostGame.setGame.boardSlots[i] = card
-            guestGame.setGame.boardSlots[i] = card
+        // Guarantee that a second claim remains possible after the first.
+        // A random remainder can end the match through natural exhaustion.
+        let cards = CardShape.allCases.flatMap { shape in
+            CardColor.allCases.map { color in
+                SetCard(shape: shape, count: .one, color: color, fill: .filled)
+            }
+        } + CardColor.allCases.map {
+            SetCard(shape: .circle, count: .two, color: $0, fill: .empty)
         }
+        hostGame.setGame.boardSlots = cards
+        guestGame.setGame.boardSlots = cards
+        let trio1 = cards.prefix(3)
+        let trio2 = cards.dropFirst(3).prefix(3)
         for card in trio1 { await hostGame.toggleSelection(card) }
         try await tick()
 
@@ -773,16 +780,6 @@ struct VersusGameTests {
         #expect(hostGame.hostTrios == 1)
         #expect(hostGame.outcome == nil)
 
-        // Plant trio2 on the new front of the board and host claims.
-        let trio2 = [
-            SetCard(shape: .circle, count: .two, color: .red, fill: .empty),
-            SetCard(shape: .square, count: .three, color: .green, fill: .rightHalf),
-            SetCard(shape: .triangle, count: .one, color: .blue, fill: .filled)
-        ]
-        for (i, card) in trio2.enumerated() {
-            hostGame.setGame.boardSlots[i] = card
-            guestGame.setGame.boardSlots[i] = card
-        }
         for card in trio2 { await hostGame.toggleSelection(card) }
         try await tick()
 

@@ -1,63 +1,55 @@
-//
-//  TutorialCompletionSheet.swift
-//  Tertia
-//
-//  Created by Mark Martin on 5/17/26.
-//
-
 import SwiftUI
 
-/// Shown after the player solves the capstone. The conversion moment from
-/// "learner" to "player" — direct CTA to Normal, no corporate praise.
 struct TutorialCompletionSheet: View {
+    let firstTryCount: Int
     let onPlayNormal: () -> Void
+    let onPractice: () -> Void
     let onBackToMenu: () -> Void
 
     var body: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 8) {
-                Text("You've got it.")
-                    .font(.largeTitle.bold())
-                Text("Ready for the real thing?")
-                    .font(.headline.weight(.regular))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.top, 8)
-
-            VStack(spacing: 12) {
-                Button(action: onPlayNormal) {
-                    Text("Play Normal")
+        ScrollView {
+            VStack(spacing: 24) {
+                Image(systemName: "trophy.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(.indigo)
+                    .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text("Tutorial complete!")
+                        .font(.largeTitle.bold())
+                    Text("Trio Scholar badge earned")
                         .font(.headline)
-                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(GameMode.normal.accentColor)
-
-                Button(action: onBackToMenu) {
-                    Text("Back to menu")
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                VStack(spacing: 14) {
+                    LabeledContent("Puzzles solved", value: TutorialPuzzles.count.formatted())
+                    LabeledContent("On the first try", value: firstTryCount.formatted())
+                    Divider()
+                    let ratio = Double(firstTryCount) / Double(TutorialPuzzles.count)
+                    LabeledContent("First-try accuracy", value: ratio.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.headline)
                 }
-                .buttonStyle(.bordered)
+                .monospacedDigit()
+                .padding()
+                .background(.background, in: .rect(cornerRadius: 18))
+                VStack(spacing: 12) {
+                    Button(action: onPlayNormal) {
+                        Text("Play Classic").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button(action: onPractice) {
+                        Text("Continue Practicing").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    Button("Back to Menu", action: onBackToMenu)
+                }
                 .controlSize(.large)
             }
-            .padding(.horizontal, 24)
+            .padding(24)
+            .frame(maxWidth: 540)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.vertical, 24)
-        .frame(maxWidth: .infinity)
+        .boardBackground()
+        .tint(.indigo)
     }
-}
-
-#Preview {
-    Color.gray
-        .ignoresSafeArea()
-        .sheet(isPresented: .constant(true)) {
-            TutorialCompletionSheet(
-                onPlayNormal: {},
-                onBackToMenu: {}
-            )
-            .presentationDetents([.medium])
-        }
 }

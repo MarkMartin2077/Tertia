@@ -177,6 +177,7 @@ struct SetGameTests {
         for (i, c) in Self.validSet.enumerated() { game.boardSlots[i] = c }
 
         #expect(game.showHint() == true)
+        #expect(game.hintsUsed == 1)
         #expect(game.selectedCards.count == 2)
     }
 
@@ -185,7 +186,22 @@ struct SetGameTests {
         let game = SetGame()
         game.boardSlots = []
         #expect(game.showHint() == false)
+        #expect(game.hintsUsed == 0)
         #expect(game.selectedCards.isEmpty)
+    }
+
+    @Test("Automatic dealing stops on a playable board or an exhausted deck")
+    func automaticDeal() {
+        let game = SetGame(mode: .timeAttack)
+        game.boardSlots = []
+        game.deck = Self.invalidTrio + Self.validSet + Self.validSet2
+        game.dealUntilPlayable()
+        #expect(game.hasSetOnBoard)
+        #expect(game.deck.count == 3)
+        game.boardSlots = []
+        game.deck = Self.invalidTrio
+        game.dealUntilPlayable()
+        #expect(game.isGameOver)
     }
 
     // MARK: - dealThreeMore / canDealThree
@@ -418,7 +434,13 @@ struct SetGameTests {
         }
 
         #expect(game.multiplier == 3)
-        #expect(game.longestStreak == 3)
+        #expect(game.longestStreak == 4)
+        game.expireCombo(now: t0.addingTimeInterval(10))
+        #expect(game.multiplier == 3)
+        game.expireCombo(now: t0.addingTimeInterval(11))
+        #expect(game.multiplier == 1)
+        #expect(game.lastSetAt == nil)
+        #expect(game.longestStreak == 4)
     }
 
     @Test("fastestSetSeconds tracks the shortest solve in the session")
@@ -456,6 +478,13 @@ struct SetGameTests {
         for (i, c) in Self.invalidTrio.enumerated() { game.boardSlots[i] = c }
         for c in Self.invalidTrio { game.select(c, now: t0.addingTimeInterval(3)) }
 
+        #expect(game.multiplier == 1)
+
+        #expect(game.mistakes == 1)
+        #expect(!game.failingCounts.isEmpty)
+        for (i, c) in Self.validSet.enumerated() { game.boardSlots[i] = c }
+        game.selectedCards.removeAll()
+        for c in Self.validSet { game.select(c, now: t0.addingTimeInterval(4)) }
         #expect(game.multiplier == 1)
     }
 

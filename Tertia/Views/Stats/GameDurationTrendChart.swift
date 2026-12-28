@@ -43,7 +43,7 @@ struct GameDurationTrendChart: View {
     }
 
     private var emptyState: some View {
-        Text("Finish a Normal or Daily game to start tracking how long your games take.")
+        Text("Finish a Classic or Daily game to start tracking how long your games take.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)

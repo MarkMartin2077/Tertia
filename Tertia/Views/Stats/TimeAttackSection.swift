@@ -11,14 +11,15 @@ import SwiftUI
 import GameKit
 
 struct TimeAttackSection: View {
-    let viewModel: StatsViewModel
+    @Bindable var viewModel: StatsViewModel
+    @AppStorage("timeAttackSeconds") private var duration = 300
     @Environment(GameCenterService.self) private var gameCenter
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 SectionHeading(title: "Time Attack", color: .orange, systemImage: "timer")
-                if gameCenter.isAuthenticated {
+                if gameCenter.isAuthenticated && viewModel.timeAttackDuration == 300 {
                     Button {
                         GKAccessPoint.shared.trigger(state: .leaderboards) { }
                     } label: {
@@ -30,6 +31,11 @@ struct TimeAttackSection: View {
                     .accessibilityLabel("Open Game Center leaderboard")
                 }
             }
+
+            RoundDurationPicker(seconds: $viewModel.timeAttackDuration)
+                .onChange(of: duration, initial: true) { _, value in
+                    viewModel.timeAttackDuration = value
+                }
 
             HStack(spacing: 16) {
                 StatTile(
@@ -103,7 +109,7 @@ private struct StatsRow: View {
         HStack(spacing: 16) {
             RankBadge(rank: rank)
             VStack(alignment: .leading, spacing: 2) {
-                Text("^[\(entry.score) trio](inflect: true)")
+                Text("^[\(entry.score) point](inflect: true)")
                     .font(.title3.bold())
                     .monospacedDigit()
                 Text(relativeText)
@@ -114,7 +120,7 @@ private struct StatsRow: View {
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rank \(rank). " + String(localized: "^[\(entry.score) trio](inflect: true).") + " \(relativeText).")
+        .accessibilityLabel("Rank \(rank). " + String(localized: "^[\(entry.score) point](inflect: true).") + " \(relativeText).")
     }
 }
 

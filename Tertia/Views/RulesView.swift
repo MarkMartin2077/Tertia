@@ -67,12 +67,12 @@ struct RulesView: View {
 
                 section(
                     title: "Tools",
-                    body: "**Hint** pre-selects two cards from a valid trio on the board.\n\n**Deal 3** adds three more cards when no trio is visible. The board grows from 12 to 15, 18, then 21 — at 21 a trio is mathematically guaranteed.\n\n**New Game** reshuffles the deck."
+                    body: "**Hint** pre-selects two cards from a valid trio on the board. Using one marks your Daily Puzzle result as assisted.\n\n**Deal 3** adds three more cards when no trio is visible. The board grows from 12 to 15, 18, then 21 — at 21 a trio is mathematically guaranteed.\n\n**New Game** reshuffles the deck."
                 )
 
                 section(
                     title: "Game Over",
-                    body: "The game ends when the deck is empty and no trios remain on the board. Your final score is the number of trios you found."
+                    body: "The game ends when the deck is empty and no trios remain on the board. Your score is the sum of points earned for each trio, including combos. In Time Attack, cards are dealt automatically when no trio remains. Each trio adds 3 seconds, up to 30 extra seconds. The round can also end when time runs out."
                 )
             }
             .padding()

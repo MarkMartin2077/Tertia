@@ -124,7 +124,7 @@ private struct DailyScoreTrendBody: View {
 
     private var summary: String {
         guard let first = sorted.first, let last = sorted.last, sorted.count >= 2 else {
-            return sorted.first.map { "Single daily: \($0.score) trios" } ?? "No daily runs"
+            return sorted.first.map { "Single daily: \($0.score) points" } ?? "No daily runs"
         }
         let direction = last.score > first.score ? "improved" : (last.score < first.score ? "declined" : "held steady")
         return "Over \(sorted.count) days, daily score has \(direction). Most recent: \(last.score)."

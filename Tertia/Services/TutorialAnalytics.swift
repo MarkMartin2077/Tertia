@@ -38,7 +38,7 @@ final class TutorialAnalytics {
 
     /// What the player picked at the completion sheet.
     enum CompletionChoice: String {
-        case playNormal
+        case playNormal, practice
         case backToMenu
     }
 

@@ -9,6 +9,7 @@ import SwiftUI
 
 struct SetCardView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let card: SetCard
@@ -67,15 +68,36 @@ struct SetCardView: View {
 
     var body: some View {
         Button(action: action) {
-            SetCardLayoutView(
-                card: card,
-                pulsesShape: pulsesShape,
-                pulsesColor: pulsesColor,
-                pulseToken: pulseToken
-            )
+            GeometryReader { proxy in
+                // Keep every count at the same scale and fit even the three-symbol
+                // stack on crowded 18- and 21-card boards.
+                let maximum: CGFloat = horizontalSizeClass == .regular ? 64 : 32
+                let available = min(proxy.size.width - 5, proxy.size.height - 2)
+                SetCardLayoutView(
+                    card: card,
+                    symbolSize: Double(max(1, min(maximum, available / 2))),
+                    pulsesShape: pulsesShape,
+                    pulsesColor: pulsesColor,
+                    pulseToken: pulseToken
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
                 .padding(5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(cardFace)
+                .overlay(alignment: .topLeading) { ColorInitial(color: card.color) }
+                .overlay(alignment: .topTrailing) {
+                    if isInvalid || isSelected {
+                        Image(systemName: isInvalid ? "xmark.circle.fill" : "checkmark.circle.fill")
+                            .font(.caption.bold())
+                            // Cards don't grow with text, so a larger badge would hide the symbols.
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                            .foregroundStyle(isInvalid ? Color.red : Color.primary)
+                            .background(.background, in: .circle)
+                            .padding(6)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .overlay { topGleam.allowsHitTesting(false) }
                 .overlay(alignment: .top) {
                     // Inset shadow along the top edge — subtle printed-paper
@@ -151,6 +173,8 @@ struct SetCardView: View {
         // to avoid conflicts with `LazyVGrid` scroll/hit-testing. The existing
         // `cardTap` haptic continues to fire from the Button action.
         .buttonStyle(CardPressStyle(reduceMotion: reduceMotion))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isInvalid ? "Invalid trio" : (showsHalo ? "Hint" : ""))
         .id(card.id)
         .onChange(of: showsHalo) { _, isOn in
             if isOn && !reduceMotion {
@@ -285,4 +309,22 @@ struct SetCardView: View {
     ) { }
         .frame(width: 160, height: 220)
         .padding()
+}
+
+struct ColorInitial: View {
+    let color: CardColor
+    @AppStorage("colorInitials") private var show = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+
+    var body: some View {
+        if show || differentiate {
+            Text(color.rawValue.prefix(1).uppercased())
+                .font(.caption2.bold())
+                .dynamicTypeSize(...DynamicTypeSize.large)
+                .foregroundStyle(.primary)
+                .padding(.leading, 8)
+                .padding(.top, 5)
+                .accessibilityHidden(true)
+        }
+    }
 }

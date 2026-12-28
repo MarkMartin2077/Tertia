@@ -13,6 +13,7 @@ private struct PulseValues {
 }
 
 struct SetSymbolView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let card: SetCard
     var symbolSize: Double = 32
     var pulsesShape: Bool = false
@@ -26,14 +27,14 @@ struct SetSymbolView: View {
             .foregroundStyle(card.color.color)
             .keyframeAnimator(
                 initialValue: PulseValues(scale: 1.0, opacity: 1.0),
-                trigger: pulseToken
+                trigger: reduceMotion ? 0 : pulseToken
             ) { content, value in
                 content
                     .scaleEffect(value.scale)
                     .opacity(value.opacity)
             } keyframes: { _ in
                 KeyframeTrack(\.scale) {
-                    if pulsesShape {
+                    if pulsesShape && !reduceMotion {
                         CubicKeyframe(1.08, duration: 0.18)
                         CubicKeyframe(1.0, duration: 0.18)
                         CubicKeyframe(1.08, duration: 0.18)
@@ -43,7 +44,7 @@ struct SetSymbolView: View {
                     }
                 }
                 KeyframeTrack(\.opacity) {
-                    if pulsesColor {
+                    if pulsesColor && !reduceMotion {
                         CubicKeyframe(0.4, duration: 0.18)
                         CubicKeyframe(1.0, duration: 0.18)
                         CubicKeyframe(0.4, duration: 0.18)

@@ -38,6 +38,10 @@ final class TimeAttackController {
         remaining <= 0
     }
 
+    var acceptsInput: Bool {
+        hasStarted && !isPaused && !isFinished
+    }
+
     var isPaused: Bool {
         endDate == nil
     }
@@ -79,6 +83,7 @@ final class TimeAttackController {
     /// the "+3s" toast). Safe to call while running or paused.
     @discardableResult
     func addTime(_ seconds: TimeInterval) -> TimeInterval {
+        guard hasStarted, !isFinished else { return 0 }
         let allowed = min(seconds, maxBonus - bonusGranted)
         guard allowed > 0 else { return 0 }
 
@@ -86,10 +91,6 @@ final class TimeAttackController {
             self.endDate = endDate.addingTimeInterval(allowed)
         } else if let paused = pausedRemaining {
             pausedRemaining = paused + allowed
-        } else {
-            // Round hasn't started yet — record the bonus so it applies on start.
-            // Equivalent to extending the initial duration.
-            pausedRemaining = (pausedRemaining ?? totalDuration) + allowed
         }
 
         bonusGranted += allowed

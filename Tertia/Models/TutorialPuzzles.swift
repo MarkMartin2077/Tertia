@@ -7,263 +7,195 @@
 
 import Foundation
 
-/// Hand-authored tutorial boards. Each puzzle 1–11 has exactly one valid trio,
-/// verified by `TutorialPuzzlesTests`. Puzzle 12 (capstone) may contain multiple
-/// valid trios. Hints use Markdown bolding on the four attribute words;
-/// rendered with `Text(LocalizedStringKey(hint))`.
+/// The first eleven lessons each have one solution. On the full board,
+/// the stored solution is one example and any valid trio passes.
 nonisolated enum TutorialPuzzles {
     static let all: [TutorialPuzzle] = [
-        // MARK: Tier 1 — Screens 1–4 (4 cards each, one attribute all-same)
-
-        // Puzzle 1: All-same-color (red) — count, shape, fill all-different.
         TutorialPuzzle(
             index: 1,
-            cards: [
-                SetCard(shape: .circle,   count: .one,   color: .red,  fill: .empty),
-                SetCard(shape: .square,   count: .two,   color: .red,  fill: .rightHalf),
-                SetCard(shape: .triangle, count: .three, color: .red,  fill: .filled),
-                SetCard(shape: .circle,   count: .one,   color: .blue, fill: .empty)
+            title: "Color",
+            solution: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty),
+                SetCard(shape: .square, count: .two, color: .red, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .three, color: .red, fill: .filled)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .one,   color: .red, fill: .empty),
-                .init(shape: .square,   count: .two,   color: .red, fill: .rightHalf),
-                .init(shape: .triangle, count: .three, color: .red, fill: .filled)
+            distractors: [
+                SetCard(shape: .circle, count: .one, color: .blue, fill: .empty)
             ],
-            hint: "Find 3 cards that are all the same **color**."
+            hint: "Tap the three red cards. Their **color** matches. Everything else is different."
         ),
-
-        // Puzzle 2: All-same-shape (circle) — count, color, fill all-different.
         TutorialPuzzle(
             index: 2,
-            cards: [
-                SetCard(shape: .circle, count: .one,   color: .red,   fill: .empty),
-                SetCard(shape: .circle, count: .two,   color: .green, fill: .rightHalf),
-                SetCard(shape: .circle, count: .three, color: .blue,  fill: .filled),
-                SetCard(shape: .square, count: .one,   color: .red,   fill: .empty)
+            title: "Shape",
+            solution: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty),
+                SetCard(shape: .circle, count: .two, color: .green, fill: .rightHalf),
+                SetCard(shape: .circle, count: .three, color: .blue, fill: .filled)
             ],
-            solutionAttributes: [
-                .init(shape: .circle, count: .one,   color: .red,   fill: .empty),
-                .init(shape: .circle, count: .two,   color: .green, fill: .rightHalf),
-                .init(shape: .circle, count: .three, color: .blue,  fill: .filled)
+            distractors: [
+                SetCard(shape: .square, count: .one, color: .red, fill: .empty)
             ],
-            hint: "Same rule. This time, all 3 cards share the same **shape**."
+            hint: "Find the three circle cards. The **shape** stays the same while the other attributes change."
         ),
-
-        // Puzzle 3: All-same-fill (empty) — shape, count, color all-different.
         TutorialPuzzle(
             index: 3,
-            cards: [
-                SetCard(shape: .circle,   count: .one,   color: .red,   fill: .empty),
-                SetCard(shape: .square,   count: .two,   color: .green, fill: .empty),
-                SetCard(shape: .triangle, count: .three, color: .blue,  fill: .empty),
-                SetCard(shape: .circle,   count: .one,   color: .red,   fill: .filled)
+            title: "Fill",
+            solution: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty),
+                SetCard(shape: .square, count: .two, color: .green, fill: .empty),
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .empty)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .one,   color: .red,   fill: .empty),
-                .init(shape: .square,   count: .two,   color: .green, fill: .empty),
-                .init(shape: .triangle, count: .three, color: .blue,  fill: .empty)
+            distractors: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .filled)
             ],
-            hint: "Find the 3 cards whose **fill** is all empty."
+            hint: "Pick the three outlines. Their **fill** is empty, even though the shapes differ."
         ),
-
-        // Puzzle 4: All-same-count (two) — shape, color, fill all-different.
-        // Distractor has count=one, so it can never complete a solution pair
-        // (each solution pair would need a 3rd card with count=two).
         TutorialPuzzle(
             index: 4,
-            cards: [
-                SetCard(shape: .circle,   count: .two, color: .red,   fill: .empty),
-                SetCard(shape: .square,   count: .two, color: .green, fill: .rightHalf),
-                SetCard(shape: .triangle, count: .two, color: .blue,  fill: .filled),
-                SetCard(shape: .circle,   count: .one, color: .red,   fill: .empty)
+            title: "Count",
+            solution: [
+                SetCard(shape: .circle, count: .two, color: .red, fill: .empty),
+                SetCard(shape: .square, count: .two, color: .green, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .two, color: .blue, fill: .filled)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .two, color: .red,   fill: .empty),
-                .init(shape: .square,   count: .two, color: .green, fill: .rightHalf),
-                .init(shape: .triangle, count: .two, color: .blue,  fill: .filled)
+            distractors: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty)
             ],
-            hint: "Find 3 cards that all show the same **number**."
+            hint: "Check the **number** of symbols. All three counts must match or all three must differ."
         ),
-
-        // MARK: Tier 2 — Screens 5–7 (6 cards each, two attributes constrained)
-
-        // Puzzle 5: color all-same (red) + count all-different (1/2/3).
-        // Same-color anchor, varied counts/shapes/fills.
         TutorialPuzzle(
             index: 5,
-            cards: [
-                SetCard(shape: .circle,   count: .one,   color: .red,   fill: .empty),
-                SetCard(shape: .circle,   count: .two,   color: .red,   fill: .empty),
-                SetCard(shape: .circle,   count: .three, color: .red,   fill: .empty),
-                SetCard(shape: .square,   count: .one,   color: .green, fill: .rightHalf),
-                SetCard(shape: .triangle, count: .two,   color: .blue,  fill: .rightHalf),
-                SetCard(shape: .circle,   count: .one,   color: .green, fill: .rightHalf)
+            title: "One difference",
+            solution: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty),
+                SetCard(shape: .circle, count: .two, color: .red, fill: .empty),
+                SetCard(shape: .circle, count: .three, color: .red, fill: .empty)
             ],
-            solutionAttributes: [
-                .init(shape: .circle, count: .one,   color: .red, fill: .empty),
-                .init(shape: .circle, count: .two,   color: .red, fill: .empty),
-                .init(shape: .circle, count: .three, color: .red, fill: .empty)
+            distractors: [
+                SetCard(shape: .square, count: .one, color: .green, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .two, color: .blue, fill: .rightHalf),
+                SetCard(shape: .circle, count: .one, color: .green, fill: .rightHalf)
             ],
-            hint: "Now try one where attributes are mostly different: find 3 cards where the **number** is all different but the **color** is all the same."
+            hint: "A single difference can be enough. Find a trio where only the **number** changes."
         ),
-
-        // Puzzle 6: shape all-same (triangle) + count all-different (1/2/3).
         TutorialPuzzle(
             index: 6,
-            cards: [
-                SetCard(shape: .triangle, count: .one,   color: .red,   fill: .filled),
-                SetCard(shape: .triangle, count: .two,   color: .green, fill: .rightHalf),
-                SetCard(shape: .triangle, count: .three, color: .blue,  fill: .empty),
-                SetCard(shape: .circle,   count: .one,   color: .green, fill: .empty),
-                SetCard(shape: .square,   count: .two,   color: .red,   fill: .filled),
-                SetCard(shape: .triangle, count: .one,   color: .blue,  fill: .rightHalf)
+            title: "Predict the third",
+            solution: [
+                SetCard(shape: .triangle, count: .one, color: .red, fill: .filled),
+                SetCard(shape: .triangle, count: .three, color: .green, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .two, color: .blue, fill: .empty)
             ],
-            solutionAttributes: [
-                .init(shape: .triangle, count: .one,   color: .red,   fill: .filled),
-                .init(shape: .triangle, count: .two,   color: .green, fill: .rightHalf),
-                .init(shape: .triangle, count: .three, color: .blue,  fill: .empty)
+            distractors: [
+                SetCard(shape: .triangle, count: .two, color: .red, fill: .empty),
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .empty),
+                SetCard(shape: .circle, count: .two, color: .blue, fill: .empty)
             ],
-            hint: "Look at **shape** and **number** — one should be all-same, the other all-different."
+            hint: nil
         ),
-
-        // Puzzle 7: color all-same (red) + fill all-different.
-        // Solution: three red circles, count two, fills empty/rightHalf/filled.
-        // Distractors are all green so any 1-solution + 2-distractor trio has
-        // mixed color. Distractors share count=2/color=green; shape mix and a
-        // mixed-fill in their own trio (DEF) prevent any accidental valid set.
         TutorialPuzzle(
             index: 7,
-            cards: [
-                SetCard(shape: .circle,   count: .two, color: .red,   fill: .empty),
-                SetCard(shape: .circle,   count: .two, color: .red,   fill: .rightHalf),
-                SetCard(shape: .circle,   count: .two, color: .red,   fill: .filled),
-                SetCard(shape: .square,   count: .one, color: .green, fill: .empty),
-                SetCard(shape: .triangle, count: .two, color: .green, fill: .rightHalf),
-                SetCard(shape: .circle,   count: .three, color: .green, fill: .rightHalf)
+            title: "Check every detail",
+            solution: [
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .empty),
+                SetCard(shape: .square, count: .three, color: .red, fill: .empty),
+                SetCard(shape: .circle, count: .three, color: .green, fill: .empty)
             ],
-            solutionAttributes: [
-                .init(shape: .circle, count: .two, color: .red, fill: .empty),
-                .init(shape: .circle, count: .two, color: .red, fill: .rightHalf),
-                .init(shape: .circle, count: .two, color: .red, fill: .filled)
+            distractors: [
+                SetCard(shape: .triangle, count: .two, color: .red, fill: .empty),
+                SetCard(shape: .triangle, count: .one, color: .blue, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .filled)
             ],
-            hint: "This time look at **color** and **fill** — color all-same, fill all-different."
+            hint: "Find a trio. Check each attribute separately, including **fill**. Two alike and one different fails."
         ),
-
-        // MARK: Tier 3 — Screens 8–11 (8 cards each, full Set complexity)
-
-        // Puzzle 8: All-different across every attribute (classic Set).
         TutorialPuzzle(
             index: 8,
-            cards: [
-                SetCard(shape: .circle,   count: .one,   color: .red,   fill: .empty),
-                SetCard(shape: .square,   count: .two,   color: .green, fill: .rightHalf),
-                SetCard(shape: .triangle, count: .three, color: .blue,  fill: .filled),
-                SetCard(shape: .circle,   count: .two,   color: .red,   fill: .rightHalf),
-                SetCard(shape: .square,   count: .three, color: .green, fill: .filled),
-                SetCard(shape: .triangle, count: .one,   color: .blue,  fill: .rightHalf),
-                SetCard(shape: .circle,   count: .three, color: .red,   fill: .empty),
-                SetCard(shape: .square,   count: .one,   color: .green, fill: .rightHalf)
+            title: "Score a trio",
+            solution: [
+                SetCard(shape: .circle, count: .three, color: .red, fill: .filled),
+                SetCard(shape: .circle, count: .two, color: .red, fill: .rightHalf),
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .one,   color: .red,   fill: .empty),
-                .init(shape: .square,   count: .two,   color: .green, fill: .rightHalf),
-                .init(shape: .triangle, count: .three, color: .blue,  fill: .filled)
+            distractors: [
+                SetCard(shape: .square, count: .one, color: .red, fill: .empty),
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .filled),
+                SetCard(shape: .triangle, count: .two, color: .green, fill: .rightHalf),
+                SetCard(shape: .circle, count: .three, color: .blue, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .two, color: .blue, fill: .rightHalf)
             ],
-            hint: "A valid trio can mix all-same and all-different — but no **color**, **shape**, **number**, or **fill** can be partially shared."
+            hint: "Find a trio. Harder trios score more **points**."
         ),
-
-        // Puzzle 9: All-different across every attribute (different cards from puzzle 8).
-        // Solution: (circle, three, green, empty) / (square, one, blue, rightHalf) /
-        // (triangle, two, red, filled). Distractors share color=green + low counts;
-        // every distractor trio is forced mixed on shape or count.
         TutorialPuzzle(
             index: 9,
-            cards: [
-                SetCard(shape: .circle,   count: .three, color: .green, fill: .empty),
-                SetCard(shape: .square,   count: .one,   color: .blue,  fill: .rightHalf),
-                SetCard(shape: .triangle, count: .two,   color: .red,   fill: .filled),
-                SetCard(shape: .circle,   count: .one,   color: .green, fill: .empty),
-                SetCard(shape: .circle,   count: .one,   color: .green, fill: .rightHalf),
-                SetCard(shape: .square,   count: .one,   color: .green, fill: .empty),
-                SetCard(shape: .square,   count: .one,   color: .green, fill: .rightHalf),
-                SetCard(shape: .square,   count: .two,   color: .green, fill: .filled)
+            title: "Build a combo",
+            solution: [
+                SetCard(shape: .circle, count: .three, color: .red, fill: .empty),
+                SetCard(shape: .triangle, count: .two, color: .red, fill: .filled),
+                SetCard(shape: .square, count: .one, color: .red, fill: .rightHalf)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .three, color: .green, fill: .empty),
-                .init(shape: .square,   count: .one,   color: .blue,  fill: .rightHalf),
-                .init(shape: .triangle, count: .two,   color: .red,   fill: .filled)
+            distractors: [
+                SetCard(shape: .square, count: .one, color: .blue, fill: .filled),
+                SetCard(shape: .triangle, count: .one, color: .green, fill: .filled),
+                SetCard(shape: .triangle, count: .two, color: .red, fill: .rightHalf),
+                SetCard(shape: .circle, count: .two, color: .green, fill: .empty),
+                SetCard(shape: .circle, count: .three, color: .blue, fill: .filled)
             ],
-            hint: "Three cards. Every attribute either matches across all three, or differs across all three."
+            hint: "Find a trio at your own pace. In Classic, quick finds in a row build a **combo**."
         ),
-
-        // Puzzle 10: All-red same-color solution + 5 blue distractors.
         TutorialPuzzle(
             index: 10,
-            cards: [
-                SetCard(shape: .circle,   count: .one,   color: .red,  fill: .empty),
-                SetCard(shape: .square,   count: .two,   color: .red,  fill: .rightHalf),
-                SetCard(shape: .triangle, count: .three, color: .red,  fill: .filled),
-                SetCard(shape: .circle,   count: .two,   color: .blue, fill: .empty),
-                SetCard(shape: .square,   count: .three, color: .blue, fill: .rightHalf),
-                SetCard(shape: .triangle, count: .one,   color: .blue, fill: .rightHalf),
-                SetCard(shape: .circle,   count: .one,   color: .blue, fill: .rightHalf),
-                SetCard(shape: .square,   count: .two,   color: .blue, fill: .filled)
+            title: "Test a pair",
+            solution: [
+                SetCard(shape: .circle, count: .three, color: .green, fill: .empty),
+                SetCard(shape: .square, count: .three, color: .red, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .filled)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .one,   color: .red, fill: .empty),
-                .init(shape: .square,   count: .two,   color: .red, fill: .rightHalf),
-                .init(shape: .triangle, count: .three, color: .red, fill: .filled)
+            distractors: [
+                SetCard(shape: .circle, count: .two, color: .red, fill: .empty),
+                SetCard(shape: .circle, count: .three, color: .blue, fill: .filled),
+                SetCard(shape: .square, count: .one, color: .blue, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .one, color: .blue, fill: .filled),
+                SetCard(shape: .circle, count: .two, color: .green, fill: .rightHalf)
             ],
-            hint: "Pick any card as your anchor. For the other two, each attribute must be either all-same or all-different — no exceptions."
+            hint: "Pick a pair and picture its third card. If that card is missing, try another pair."
         ),
-
-        // Puzzle 11: All-triangle same-shape solution + 5 non-triangle distractors.
-        // Buffer before the capstone — full board, brief hint.
         TutorialPuzzle(
             index: 11,
-            cards: [
-                SetCard(shape: .triangle, count: .one,   color: .red,   fill: .empty),
-                SetCard(shape: .triangle, count: .two,   color: .green, fill: .rightHalf),
-                SetCard(shape: .triangle, count: .three, color: .blue,  fill: .filled),
-                SetCard(shape: .circle,   count: .one,   color: .green, fill: .rightHalf),
-                SetCard(shape: .square,   count: .two,   color: .blue,  fill: .empty),
-                SetCard(shape: .circle,   count: .three, color: .red,   fill: .filled),
-                SetCard(shape: .square,   count: .one,   color: .red,   fill: .rightHalf),
-                SetCard(shape: .circle,   count: .two,   color: .blue,  fill: .rightHalf)
+            title: "Deal 3",
+            solution: [
+                SetCard(shape: .triangle, count: .one, color: .blue, fill: .rightHalf),
+                SetCard(shape: .square, count: .two, color: .green, fill: .empty),
+                SetCard(shape: .circle, count: .three, color: .red, fill: .filled)
             ],
-            solutionAttributes: [
-                .init(shape: .triangle, count: .one,   color: .red,   fill: .empty),
-                .init(shape: .triangle, count: .two,   color: .green, fill: .rightHalf),
-                .init(shape: .triangle, count: .three, color: .blue,  fill: .filled)
+            distractors: [
+                SetCard(shape: .circle, count: .two, color: .green, fill: .empty),
+                SetCard(shape: .triangle, count: .three, color: .blue, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .two, color: .red, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .three, color: .green, fill: .empty),
+                SetCard(shape: .square, count: .two, color: .blue, fill: .rightHalf),
+                SetCard(shape: .circle, count: .one, color: .red, fill: .rightHalf)
             ],
-            hint: "Find any valid trio."
+            hint: "Three new cards joined the board. Now find the trio.",
+            dealCount: 3
         ),
-
-        // MARK: Tier 4 — Screen 12 (capstone — 12 cards, no hint)
-
-        // Puzzle 12: All-red same-color solution + 9 mixed-color distractors.
-        // Capstone — full-board complexity, no hint. May contain other valid
-        // trios; only requirement is `solutionAttributes` matches at least one.
         TutorialPuzzle(
             index: 12,
-            cards: [
-                SetCard(shape: .circle,   count: .one,   color: .red,   fill: .empty),
-                SetCard(shape: .square,   count: .two,   color: .red,   fill: .rightHalf),
-                SetCard(shape: .triangle, count: .three, color: .red,   fill: .filled),
-                SetCard(shape: .circle,   count: .two,   color: .green, fill: .rightHalf),
-                SetCard(shape: .square,   count: .three, color: .green, fill: .empty),
-                SetCard(shape: .triangle, count: .one,   color: .green, fill: .rightHalf),
-                SetCard(shape: .circle,   count: .three, color: .blue,  fill: .rightHalf),
-                SetCard(shape: .square,   count: .one,   color: .blue,  fill: .filled),
-                SetCard(shape: .triangle, count: .two,   color: .blue,  fill: .filled),
-                SetCard(shape: .circle,   count: .one,   color: .green, fill: .filled),
-                SetCard(shape: .square,   count: .three, color: .blue,  fill: .rightHalf),
-                SetCard(shape: .circle,   count: .two,   color: .blue,  fill: .empty)
+            title: "Full board",
+            solution: [
+                SetCard(shape: .circle, count: .one, color: .red, fill: .empty),
+                SetCard(shape: .square, count: .two, color: .red, fill: .rightHalf),
+                SetCard(shape: .triangle, count: .three, color: .red, fill: .filled)
             ],
-            solutionAttributes: [
-                .init(shape: .circle,   count: .one,   color: .red, fill: .empty),
-                .init(shape: .square,   count: .two,   color: .red, fill: .rightHalf),
-                .init(shape: .triangle, count: .three, color: .red, fill: .filled)
+            distractors: [
+                SetCard(shape: .circle, count: .two, color: .green, fill: .rightHalf),
+                SetCard(shape: .square, count: .three, color: .green, fill: .empty),
+                SetCard(shape: .triangle, count: .one, color: .green, fill: .rightHalf),
+                SetCard(shape: .circle, count: .three, color: .blue, fill: .rightHalf),
+                SetCard(shape: .square, count: .one, color: .blue, fill: .filled),
+                SetCard(shape: .triangle, count: .two, color: .blue, fill: .filled),
+                SetCard(shape: .circle, count: .one, color: .green, fill: .filled),
+                SetCard(shape: .square, count: .three, color: .blue, fill: .rightHalf),
+                SetCard(shape: .circle, count: .two, color: .blue, fill: .empty)
             ],
             hint: nil
         )

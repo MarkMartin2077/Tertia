@@ -13,6 +13,20 @@ import SwiftUI
 /// of them without `@ViewBuilder` having to reason about heterogeneous
 /// `some Shape` returns.
 struct BrandedCardArtwork: View {
+    @AppStorage("contrastInk") private var contrastInk = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var ink: Color {
+        guard contrastInk || contrast == .increased else { return color.color }
+        let dark = scheme == .dark
+        switch color {
+        case .red: return dark ? Color(red: 1, green: 0.55, blue: 0.47) : Color(red: 0.71, green: 0.04, blue: 0.04)
+        case .green: return dark ? Color(red: 0.56, green: 1, blue: 0.65) : Color(red: 0.02, green: 0.40, blue: 0.22)
+        case .blue: return dark ? Color(red: 0.53, green: 0.75, blue: 1) : Color(red: 0.06, green: 0.23, blue: 0.75)
+        }
+    }
+
     let shape: CardShape
     let fill: CardFill
     let color: CardColor
@@ -41,10 +55,10 @@ struct BrandedCardArtwork: View {
         case .empty:
             EmptyView()
         case .filled:
-            anyShape.fill(color.color)
+            anyShape.fill(ink)
         case .rightHalf:
             anyShape
-                .fill(color.color)
+                .fill(ink)
                 .mask(
                     HStack(spacing: Self.seamWidth) {
                         Color.clear
@@ -55,7 +69,7 @@ struct BrandedCardArtwork: View {
     }
 
     private var strokeLayer: some View {
-        anyShape.stroke(color.color, lineWidth: Self.strokeWidth)
+        anyShape.stroke(ink, lineWidth: Self.strokeWidth)
     }
 
     /// `AnyShape` (iOS 17+) erases the three concrete `Shape` types so the

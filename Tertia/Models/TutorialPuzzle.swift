@@ -7,17 +7,37 @@
 
 import Foundation
 
-/// A hand-authored puzzle for tutorial mode. Each puzzle is a small board
-/// containing exactly one valid trio; the solution is stored by attribute
-/// tuple (not UUID) so card re-instantiation in previews or test fixtures
-/// can't break the link.
+/// Keep the authored order for pair prediction. The controller shuffles
+/// the display order independently of this reference solution.
 nonisolated struct TutorialPuzzle: Identifiable {
     let index: Int
+    let title: String
     let cards: [SetCard]
     let solutionAttributes: [SetCardAttributes]
     let hint: String?
+    /// How many trailing cards stay in the deck until the player deals. The
+    /// solution's last card is among them, so the opening board has no trio.
+    let dealCount: Int
 
     var id: Int { index }
+
+    init(index: Int, title: String, solution: [SetCard], distractors: [SetCard], hint: String?, dealCount: Int = 0) {
+        self.index = index
+        self.title = title
+        if dealCount > 0, let last = solution.last {
+            self.cards = solution.dropLast() + distractors + [last]
+        } else {
+            self.cards = solution + distractors
+        }
+        self.dealCount = dealCount
+        self.solutionAttributes = solution.map(SetCardAttributes.init)
+        self.hint = hint
+    }
+
+    /// Dealt cards stay last so they join the end of the board, as in Classic.
+    func shuffledCards() -> [SetCard] {
+        cards.dropLast(dealCount).shuffled() + cards.suffix(dealCount)
+    }
 }
 
 /// Value-equal projection of a `SetCard` for matching puzzle solutions.
