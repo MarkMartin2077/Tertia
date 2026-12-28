@@ -92,41 +92,37 @@ final class StatsViewModel {
         Array(timeAttackEntries.sorted(by: { $0.score > $1.score }).prefix(n))
     }
 
-    // MARK: - Game duration history
+    // MARK: - Classic pace
 
-    /// All sessions whose duration is meaningful — excludes Time Attack since
-    /// its duration is controlled by the timer.
-    var gameDurationSessions: [GameSessionRecord] {
-        sessionStore.durationTrackedSessions
+    struct PacePoint: Identifiable {
+        let id: UUID
+        let date: Date
+        let secondsPerTrio: Double
     }
 
-    /// Compare like-for-like rounds, weighting each solved trio equally.
+    /// Classic only, because game length also depends on the mode.
+    private var classicRuns: [GameSessionRecord] {
+        sessionStore.durationTrackedSessions
+            .filter { $0.mode == .normal && $0.trioCount > 0 && $0.durationSeconds > 0 }
+            .sorted { $0.date < $1.date }
+    }
+
+    /// Up to the last 30 Classic games, oldest first.
+    var classicPaceHistory: [PacePoint] {
+        classicRuns.suffix(30).map {
+            PacePoint(id: $0.id, date: $0.date, secondsPerTrio: $0.durationSeconds / Double($0.trioCount))
+        }
+    }
+
+    /// The last three games against the three before, weighting each solved trio equally.
     var classicPace: (seconds: Double, change: Double)? {
-        let runs = gameDurationSessions.filter { $0.mode == .normal && $0.trioCount > 0 && $0.durationSeconds > 0 }
-            .sorted { $0.date < $1.date }.suffix(6)
+        let runs = classicRuns.suffix(6)
         guard runs.count == 6 else { return nil }
         func pace(_ group: ArraySlice<GameSessionRecord>) -> Double {
             group.reduce(0.0) { $0 + $1.durationSeconds } / Double(group.reduce(0) { $0 + $1.trioCount })
         }
         let recent = pace(runs.suffix(3))
         return (recent, recent / pace(runs.prefix(3)) - 1)
-    }
-
-    var hasGameDurationHistory: Bool {
-        !gameDurationSessions.isEmpty
-    }
-
-    var averageGameDurationSeconds: Double? {
-        sessionStore.averageGameDurationSeconds
-    }
-
-    /// Most recent N sessions sorted oldest → newest, for the trend chart.
-    func recentGameDurationSessions(_ n: Int = 30) -> [GameSessionRecord] {
-        Array(
-            gameDurationSessions
-                .sorted(by: { $0.date < $1.date })
-                .suffix(n)
-        )
     }
 
     // MARK: - Versus

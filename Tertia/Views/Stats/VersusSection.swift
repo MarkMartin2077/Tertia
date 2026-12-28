@@ -2,9 +2,7 @@
 //  VersusSection.swift
 //  Tertia
 //
-//  Versus stats panel: win-rate badge, W/L/F/D outcome tiles, and the
-//  recent-matches list. Empty-state copy nudges the user to play their
-//  first match if there's nothing to show yet.
+//  Versus stats panel: record tiles and the recent-matches list.
 //
 
 import SwiftUI
@@ -12,64 +10,53 @@ import SwiftUI
 struct VersusSection: View {
     let viewModel: StatsViewModel
 
-    /// Recent-matches filter. `nil` shows all variants; setting a variant
-    /// filters the list (and the W-L tiles for competitive variants).
+    /// `nil` shows matches from every variant.
     @State private var recentFilter: VersusVariant? = nil
+
+    private var hasCompetitiveHistory: Bool {
+        viewModel.versusWins + viewModel.versusLosses + viewModel.versusDraws + viewModel.versusForfeits > 0
+    }
+
+    /// Less common outcomes, listed only once they've happened.
+    private var otherResults: String {
+        [
+            (viewModel.versusDraws, "draw", "draws"),
+            (viewModel.versusForfeits, "forfeit", "forfeits"),
+            (viewModel.coopRunsCompleted, "co-op run", "co-op runs"),
+            (viewModel.coopRunsAbandoned, "unfinished co-op run", "unfinished co-op runs")
+        ]
+        .filter { $0.0 > 0 }
+        .map { "\($0.0) \($0.0 == 1 ? $0.1 : $0.2)" }
+        .joined(separator: " · ")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionHeading(title: "Versus", color: .teal, systemImage: "person.2.fill")
-                if let rate = viewModel.versusWinRate {
-                    Text(rate.formatted(.percent.precision(.fractionLength(0))) + " win rate")
-                        .font(.caption.bold())
-                        .foregroundStyle(.teal)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.teal.opacity(0.18), in: .capsule)
-                }
-            }
+            SectionHeading(title: "Versus", color: .teal, systemImage: "person.2.fill")
 
             if viewModel.hasVersusHistory {
-                // Competitive aggregate tiles (Wins/Losses/Forfeits/Draws)
-                // — these only count competitive outcomes regardless of
-                // the recent-list filter. Coop runs are summarized in
-                // their own row below when present.
-                HStack(spacing: 12) {
-                    VersusOutcomeTile(
-                        value: viewModel.versusWins,
-                        label: "Wins",
-                        tint: .green
-                    )
-                    VersusOutcomeTile(
-                        value: viewModel.versusLosses,
-                        label: "Losses",
-                        tint: .red
-                    )
-                    VersusOutcomeTile(
-                        value: viewModel.versusForfeits,
-                        label: "Forfeits",
-                        tint: .orange
-                    )
-                    VersusOutcomeTile(
-                        value: viewModel.versusDraws,
-                        label: "Draws",
-                        tint: .secondary
-                    )
+                if hasCompetitiveHistory {
+                    TileRow {
+                        StatTile(value: "\(viewModel.versusWins)", label: "Wins")
+                        StatTile(value: "\(viewModel.versusLosses)", label: "Losses")
+                        StatTile(
+                            value: viewModel.versusWinRate?.formatted(.percent.precision(.fractionLength(0))) ?? "—",
+                            label: "Win rate"
+                        )
+                    }
                 }
-
-                if viewModel.hasCoopHistory {
-                    CoopRunsSummary(
-                        completed: viewModel.coopRunsCompleted,
-                        abandoned: viewModel.coopRunsAbandoned
-                    )
+                if !otherResults.isEmpty {
+                    Text(otherResults)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
 
                 VariantFilterPicker(selection: $recentFilter)
 
-                RecentVersusMatchesList(matches: viewModel.recentVersusMatches(8, variant: recentFilter))
+                RecentVersusMatchesList(matches: viewModel.recentVersusMatches(20, variant: recentFilter))
+                    .id(recentFilter)
             } else {
-                VersusEmptyState()
+                StatsPrompt(text: "Play a Versus match to see your record.")
             }
         }
     }
@@ -93,101 +80,6 @@ private struct VariantFilterPicker: View {
     }
 }
 
-/// Compact summary tile for coop runs. Lives in its own row so the
-/// competitive tiles above don't have to grow a fifth column.
-private struct CoopRunsSummary: View {
-    let completed: Int
-    let abandoned: Int
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "person.2.fill")
-                .foregroundStyle(.teal)
-                .imageScale(.small)
-            Text("Co-op")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.teal)
-            Spacer()
-            HStack(spacing: 14) {
-                CoopStatBlock(value: completed, label: "completed")
-                CoopStatBlock(value: abandoned, label: "abandoned", tint: .secondary)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.teal.opacity(0.08), in: .rect(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(Color.teal.opacity(0.25), lineWidth: 1)
-        }
-    }
-}
-
-private struct CoopStatBlock: View {
-    let value: Int
-    let label: String
-    var tint: Color = .primary
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text("\(value)")
-                .font(.subheadline.bold())
-                .monospacedDigit()
-                .foregroundStyle(tint)
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct VersusOutcomeTile: View {
-    let value: Int
-    let label: String
-    let tint: Color
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Text("\(value)")
-                .font(.title.bold())
-                .monospacedDigit()
-                .foregroundStyle(tint == .secondary ? .primary : tint)
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(.background.secondary, in: .rect(cornerRadius: 14))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(value) \(label)")
-    }
-}
-
-private struct VersusEmptyState: View {
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "person.2.fill")
-                .foregroundStyle(.teal)
-                .imageScale(.large)
-            Text("Play a versus match to see your record here.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(16)
-        .background(.background, in: .rect(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
-        }
-    }
-}
-
 private struct RecentVersusMatchesList: View {
     let matches: [VersusMatchRecord]
 
@@ -196,27 +88,32 @@ private struct RecentVersusMatchesList: View {
     /// and forfeit-on-launch matches have nothing to review.
     @State private var reviewingMatch: VersusMatchRecord?
 
+    @State private var showsAll = false
+    private let collapsedCount = 5
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Recent Matches")
-                .font(.headline)
-            VStack(spacing: 0) {
-                ForEach(matches.enumerated(), id: \.element.id) { index, match in
-                    VersusMatchRow(match: match) {
-                        guard !match.claimHistory.isEmpty else { return }
-                        reviewingMatch = match
-                    }
-                    if index < matches.count - 1 {
-                        Divider()
+        ChartCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Recent Matches")
+                    .font(.headline)
+                if matches.isEmpty {
+                    Text("No matches in this mode yet.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 0) {
+                    ForEach(matches.prefix(showsAll ? matches.count : collapsedCount).enumerated(), id: \.element.id) { index, match in
+                        if index > 0 { Divider() }
+                        VersusMatchRow(match: match) { reviewingMatch = match }
                     }
                 }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 4)
-            .background(.background, in: .rect(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
+                if matches.count > collapsedCount {
+                    Button(showsAll ? "Show Fewer" : "Show More") {
+                        withAnimation(.spring) { showsAll.toggle() }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .frame(minHeight: 36)
+                }
             }
         }
         .sheet(item: $reviewingMatch) { match in
@@ -233,67 +130,62 @@ private struct RecentVersusMatchesList: View {
 
 private struct VersusMatchRow: View {
     let match: VersusMatchRecord
-    /// Fired when the row is tapped. Caller decides whether to surface a
-    /// review sheet — rows for matches with no recorded history should
-    /// no-op here.
-    let onTap: () -> Void
+    let onReview: () -> Void
 
     private var opponentName: String {
         match.opponentDisplayName ?? "Opponent"
     }
 
-    private var relativeText: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: match.date, relativeTo: Date())
-    }
-
     private var canReview: Bool { !match.claimHistory.isEmpty }
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                VersusOutcomeBadge(outcome: match.outcome)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(opponentName)
-                        .font(.subheadline.bold())
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .foregroundStyle(.primary)
-                    Text("\(match.yourScore)–\(match.opponentScore)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(relativeText)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    if canReview {
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-            }
-            .padding(.vertical, 10)
+        // Only matches with a recorded history are buttons. A disabled button
+        // would fade the result, which is worth reading either way.
+        if canReview {
+            Button(action: onReview) { row }
+                .buttonStyle(.plain)
+                .accessibilityHint("Reviews the match")
+        } else {
+            row
         }
-        .buttonStyle(.plain)
-        .disabled(!canReview)
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            VersusOutcomeBadge(outcome: match.outcome)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(opponentName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text("\(outcomeText) · \(match.date.statsDay)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(match.yourScore)–\(match.opponentScore)")
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .accessibilityLabel("Score \(match.yourScore) to \(match.opponentScore)")
+            if canReview {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 10)
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(opponentName), \(outcomeText), score \(match.yourScore) to \(match.opponentScore), \(relativeText)")
-        .accessibilityHint(canReview ? "Double tap to review the match" : "")
     }
 
     private var outcomeText: String {
         switch match.outcome {
-        case .win: return "win"
-        case .loss: return "loss"
-        case .forfeit: return "forfeit"
-        case .draw: return "draw"
-        case .coopCompleted: return "co-op completed"
-        case .coopAbandoned: return "co-op abandoned"
+        case .win: return "Win"
+        case .loss: return "Loss"
+        case .forfeit: return "Forfeit"
+        case .draw: return "Draw"
+        case .coopCompleted: return "Co-op"
+        case .coopAbandoned: return "Co-op, unfinished"
         }
     }
 }
@@ -304,9 +196,9 @@ private struct VersusOutcomeBadge: View {
     var body: some View {
         Text(letter)
             .font(.subheadline.bold())
-            .foregroundStyle(.white)
-            .frame(width: 28, height: 28)
-            .background(tint, in: .circle)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .frame(width: 30, height: 30)
+            .background(tint.opacity(0.3), in: .circle)
             .accessibilityHidden(true)
     }
 

@@ -119,39 +119,34 @@ struct StatsViewModelTests {
         #expect(vm.timeAttackBestToday == nil)
     }
 
-    @Test("Game-duration history surfaces only untimed sessions")
-    func gameDurationHistoryFiltersTimedModes() {
+    @Test("Classic pace history is Classic only, per trio, oldest first")
+    func classicPaceHistory() {
         let (vm, _, _, sessions, _) = makeViewModel()
-        sessions.record(GameSessionRecord(mode: .normal, durationSeconds: 100, trioCount: 5))
-        sessions.record(GameSessionRecord(mode: .timeAttack, durationSeconds: 300, trioCount: 9))
-        sessions.record(GameSessionRecord(mode: .daily, durationSeconds: 200, trioCount: 7))
-
-        #expect(vm.hasGameDurationHistory)
-        #expect(vm.gameDurationSessions.count == 2)
-        #expect(vm.averageGameDurationSeconds == 150)
+        func add(_ mode: GameMode, _ seconds: Double, _ trios: Int, at time: Double) {
+            sessions.record(GameSessionRecord(mode: mode, durationSeconds: seconds, trioCount: trios,
+                                              date: Date(timeIntervalSince1970: time)))
+        }
+        add(.normal, 100, 10, at: 3)
+        add(.normal, 200, 10, at: 1)
+        add(.daily, 90, 10, at: 2)
+        add(.normal, 60, 0, at: 4)
+        #expect(vm.classicPaceHistory.map(\.secondsPerTrio) == [20, 10])
     }
 
-    @Test("recentGameDurationSessions returns the newest N, oldest first")
-    func recentDurationSessionsCappedAndOrdered() {
-        let (vm, _, _, sessions, _) = makeViewModel()
-        let cal = Calendar.current
-        for offset in 0..<5 {
-            let date = cal.date(byAdding: .day, value: -offset, to: .now)!
-            sessions.record(GameSessionRecord(
-                mode: .normal,
-                durationSeconds: Double(offset * 10),
-                trioCount: 5,
-                date: date
-            ))
-        }
-        let recent = vm.recentGameDurationSessions(3)
-        #expect(recent.count == 3)
-        // Oldest → newest. With offsets 4..0 in the store, the most recent 3
-        // are offsets 2, 1, 0; sorted ascending by date that's offset 2 first.
-        if let first = recent.first?.date, let last = recent.last?.date {
-            #expect(first < last)
-        } else {
-            Issue.record("recentGameDurationSessions returned without bounds")
+    @Test("Streak calendar ends today and Month starts on the first weekday", arguments: [1, 2])
+    func streakCalendar(firstWeekday: Int) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        calendar.firstWeekday = firstWeekday
+        for offset in 0..<7 {
+            let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1 + offset, hour: 15)))
+            let week = DailyStreakRange.week.days(endingAt: today, calendar: calendar)
+            let month = DailyStreakRange.month.days(endingAt: today, calendar: calendar)
+            #expect(week.count == 7)
+            #expect((29...35).contains(month.count))
+            #expect(month.first.map { calendar.component(.weekday, from: $0) } == firstWeekday)
+            #expect(month.last == calendar.startOfDay(for: today))
+            #expect(Set(month).count == month.count)
         }
     }
 

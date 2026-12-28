@@ -71,8 +71,11 @@ struct SetCardView: View {
             GeometryReader { proxy in
                 // Keep every count at the same scale and fit even the three-symbol
                 // stack on crowded 18- and 21-card boards.
-                let maximum: CGFloat = horizontalSizeClass == .regular ? 64 : 32
-                let available = min(proxy.size.width - 5, proxy.size.height - 2)
+                let isRegular = horizontalSizeClass == .regular
+                let maximum: CGFloat = isRegular ? 64 : 32
+                // An open iPhone Duo has short, wide cards, so large symbols need a margin.
+                let verticalInset: CGFloat = isRegular ? 18 : 2
+                let available = min(proxy.size.width - 5, proxy.size.height - verticalInset)
                 SetCardLayoutView(
                     card: card,
                     symbolSize: Double(max(1, min(maximum, available / 2))),

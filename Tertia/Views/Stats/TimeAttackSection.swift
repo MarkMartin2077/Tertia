@@ -2,8 +2,7 @@
 //  TimeAttackSection.swift
 //  Tertia
 //
-//  Time Attack stats panel: best-of tiles, score trend chart, and the
-//  top-runs leaderboard. Game Center button surfaces only when
+//  Time Attack stats panel: best scores, trend chart, and top runs. Game Center button surfaces only when
 //  authentication has succeeded.
 //
 
@@ -37,33 +36,23 @@ struct TimeAttackSection: View {
                     viewModel.timeAttackDuration = value
                 }
 
-            HStack(spacing: 16) {
-                StatTile(
-                    icon: "infinity",
-                    tint: .orange,
-                    value: viewModel.timeAttackBest.map(String.init) ?? "—",
-                    label: "All time"
-                )
-                StatTile(
-                    icon: "calendar.badge.clock",
-                    tint: .orange,
-                    value: viewModel.timeAttackBestThisWeek.map(String.init) ?? "—",
-                    label: "This week"
-                )
-                StatTile(
-                    icon: "sun.max.fill",
-                    tint: .orange,
-                    value: viewModel.timeAttackBestToday.map(String.init) ?? "—",
-                    label: "Today"
-                )
-            }
-
-            ChartCard {
-                TimeAttackTrendChart(entries: viewModel.timeAttackEntries)
-            }
-
             if viewModel.hasTimeAttackHistory {
-                TopRunsSection(entries: viewModel.topTimeAttackEntries(5))
+                Text("Best scores")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                TileRow {
+                    StatTile(value: viewModel.timeAttackBest.map(String.init) ?? "—", label: "All time")
+                    StatTile(value: viewModel.timeAttackBestThisWeek.map(String.init) ?? "—", label: "This week")
+                    StatTile(value: viewModel.timeAttackBestToday.map(String.init) ?? "—", label: "Today")
+                }
+                CardPair {
+                    ChartCard {
+                        TimeAttackTrendChart(entries: viewModel.timeAttackEntries)
+                    }
+                    TopRunsSection(entries: viewModel.topTimeAttackEntries(5))
+                }
+            } else {
+                StatsPrompt(text: "Finish a run at this length to see your scores.")
             }
         }
     }
@@ -73,71 +62,39 @@ private struct TopRunsSection: View {
     let entries: [HighScoreEntry]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Top Time Attack Runs")
-                .font(.headline)
-            VStack(spacing: 0) {
-                ForEach(entries.enumerated(), id: \.element.id) { index, entry in
-                    StatsRow(rank: index + 1, entry: entry)
-                    if index < entries.count - 1 {
-                        Divider()
+        ChartCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Top Runs")
+                    .font(.headline)
+                VStack(spacing: 0) {
+                    ForEach(entries.enumerated(), id: \.element.id) { index, entry in
+                        if index > 0 { Divider() }
+                        TopRunRow(rank: index + 1, entry: entry)
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 6)
-            .background(.background, in: .rect(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1)
-            }
         }
     }
 }
 
-private struct StatsRow: View {
+private struct TopRunRow: View {
     let rank: Int
     let entry: HighScoreEntry
 
-    private var relativeText: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: entry.date, relativeTo: Date())
-    }
-
     var body: some View {
-        HStack(spacing: 16) {
-            RankBadge(rank: rank)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("^[\(entry.score) point](inflect: true)")
-                    .font(.title3.bold())
-                    .monospacedDigit()
-                Text(relativeText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rank \(rank). " + String(localized: "^[\(entry.score) point](inflect: true).") + " \(relativeText).")
-    }
-}
-
-private struct RankBadge: View {
-    let rank: Int
-
-    var body: some View {
-        if rank == 1 {
-            Image(systemName: "crown.fill")
-                .font(.title2)
-                .foregroundStyle(.yellow)
-                .frame(width: 32)
-        } else {
+        HStack(spacing: 12) {
             Text("\(rank)")
-                .font(.headline.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 32)
+                .frame(minWidth: 16)
+            Text("^[\(entry.score) point](inflect: true)")
+                .fontWeight(.semibold)
+            Spacer()
+            Text(entry.date.statsDay)
+                .foregroundStyle(.secondary)
         }
+        .font(.subheadline)
+        .monospacedDigit()
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
     }
 }

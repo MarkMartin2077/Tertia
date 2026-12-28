@@ -5,7 +5,7 @@
 //  Created by Mark Martin on 4/28/26.
 //
 //  Top-level Stats tab. Composes the per-mode section views (Daily,
-//  Time Attack, Versus, Game Pace) into a single scroll view. Section
+//  Time Attack, Versus, Classic Pace) into a single scroll view. Section
 //  views and their helpers live alongside this file in `Stats/`.
 //
 
@@ -51,6 +51,7 @@ private struct StatsScroll: View {
 
     private var isCompletelyEmpty: Bool {
         !viewModel.hasDailyHistory && !viewModel.hasAnyTimedRuns
+            && !viewModel.hasVersusHistory && viewModel.classicPaceHistory.isEmpty
     }
 
     var body: some View {
@@ -60,15 +61,19 @@ private struct StatsScroll: View {
                     StatsWelcomeBanner(onPlay: onPlay)
                 }
 
+                if !isCompletelyEmpty {
+                    DailySection(viewModel: viewModel)
+                }
+
                 MasterySection()
 
-                DailySection(viewModel: viewModel)
+                if !isCompletelyEmpty {
+                    TimeAttackSection(viewModel: viewModel)
 
-                TimeAttackSection(viewModel: viewModel)
+                    VersusSection(viewModel: viewModel)
 
-                VersusSection(viewModel: viewModel)
-
-                GameDurationSection(viewModel: viewModel)
+                    ClassicPaceSection(viewModel: viewModel)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 20)

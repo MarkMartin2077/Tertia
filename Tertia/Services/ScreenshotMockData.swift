@@ -50,10 +50,23 @@ enum ScreenshotMockData {
         let cal = Calendar.current
         let now = Date()
 
+        var progress = Mastery()
+        progress.startWeekIfNeeded(now)
+        progress.tutorialCompleted = true
+        progress.trios = 412
+        progress.weeklyTrios = 38
+        progress.weeklyClean = 2
+        progress.peakRun = 6
+        progress.perfect = true
+        progress.bestDaily = 7
+        progress.wrong = 24
+        progress.failures = [CardAttribute.fill.rawValue: 11, CardAttribute.count.rawValue: 7]
+        UserDefaults.standard.set(try? JSONEncoder().encode(progress), forKey: Mastery.key)
+
         // Time Attack runs (daysAgo, score)
         let runs: [(Int, Int)] = [
             (28, 6), (24, 8), (21, 7), (18, 11), (14, 9),
-            (11, 13), (8, 12), (5, 14), (3, 12), (1, 15), (0, 16)
+            (11, 13), (8, 12), (5, 16), (3, 12), (1, 15), (0, 14)
         ]
         for (daysAgo, score) in runs {
             guard let date = cal.date(byAdding: .day, value: -daysAgo, to: now) else { continue }

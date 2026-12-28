@@ -23,29 +23,12 @@ struct DailyScoreTrendChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DailyScoreTrendHeader(personalBest: personalBest)
+            CardTitle(title: "Score Trend", detail: "Last ^[\(sorted.count) puzzle](inflect: true)")
 
             if sorted.isEmpty {
                 DailyScoreTrendEmpty()
             } else {
                 DailyScoreTrendBody(sorted: sorted, personalBest: personalBest)
-            }
-        }
-    }
-}
-
-private struct DailyScoreTrendHeader: View {
-    let personalBest: Int?
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Daily Score Trend")
-                .font(.headline)
-            Spacer()
-            if let best = personalBest {
-                Text("Best: \(best)")
-                    .font(.caption.bold())
-                    .foregroundStyle(.purple)
             }
         }
     }
@@ -103,8 +86,8 @@ private struct DailyScoreTrendBody: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .annotation(position: .top, alignment: .leading) {
                         Text("Best \(best)")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.purple)
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
                     }
             }
         }
@@ -117,7 +100,10 @@ private struct DailyScoreTrendBody: View {
                 AxisValueLabel(format: .dateTime.month(.abbreviated).day())
             }
         }
-        .frame(height: 180)
+        .frame(minHeight: 180, maxHeight: .infinity)
+        // Larger axis labels would overlap.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Daily score trend")
         .accessibilityValue(summary)
     }

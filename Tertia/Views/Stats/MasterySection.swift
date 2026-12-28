@@ -14,31 +14,51 @@ struct MasterySection: View {
         progress.startWeekIfNeeded(date)
         let earned = progress.badges.filter(\.earned).count
         return VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: "This week", color: .indigo, systemImage: "trophy.fill")
-            ChartCard {
-                VStack(alignment: .leading, spacing: 16) {
-                    goal("Trios found", progress.weeklyTrios, 50)
-                    goal("Hint-free rounds outside Practice", progress.weeklyClean, 3)
-                    NavigationLink {
-                        TrophyCase(progress: progress)
-                    } label: {
-                        Text("Achievements · \(earned) of \(progress.badges.count)")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                }
-            }
-            if let focus = progress.focus {
-                let count = progress.failures[focus.rawValue, default: 0]
+            SectionHeading(title: "This Week", color: .indigo, systemImage: "trophy.fill")
+            CardPair {
                 ChartCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("\(focus.label.capitalized) was mixed in \(count) of your \(progress.wrong) incorrect picks.")
-                        NavigationLink("Practice \(focus.label)") {
-                            AttributeDrill(attribute: focus)
+                    VStack(alignment: .leading, spacing: 16) {
+                        goal("Trios found", progress.weeklyTrios, 50)
+                        goal("Hint-free rounds", progress.weeklyClean, 3)
+                        Text("Practice rounds don’t count as hint-free.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Divider()
+                        NavigationLink {
+                            TrophyCase(progress: progress)
+                        } label: {
+                            HStack {
+                                Text("Achievements")
+                                Spacer()
+                                Text("\(earned) of \(progress.badges.count)")
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 28)
+                            .contentShape(.rect)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.plain)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let focus = progress.focus {
+                    let count = progress.failures[focus.rawValue, default: 0]
+                    ChartCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Watch the \(focus.label.lowercased())")
+                                .font(.headline)
+                            Text("It didn’t fit in \(count) of your ^[\(progress.wrong) wrong pick](inflect: true).")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            NavigationLink("Practice \(focus.label)") {
+                                AttributeDrill(attribute: focus)
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
                 }
             }
         }
@@ -47,9 +67,19 @@ struct MasterySection: View {
 
     private func goal(_ title: String, _ count: Int, _ target: Int) -> some View {
         ProgressView(value: Double(min(count, target)), total: Double(target)) {
-            LabeledContent(title, value: "\(count) / \(target)")
-                .font(.subheadline.weight(.medium))
-                .monospacedDigit()
+            HStack {
+                Text(title)
+                Spacer()
+                if count >= target {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.indigo)
+                        .accessibilityLabel("Goal reached")
+                }
+                Text("\(count) of \(target)")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline.weight(.medium))
+            .monospacedDigit()
         }
     }
 }
