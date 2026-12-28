@@ -13,6 +13,7 @@ struct GameOverSheet: View {
 
     let mode: GameMode
     let score: Int
+    var rewards: [String] = []
     let bestScore: Int?
     let isNewBest: Bool
     var fastestSetSeconds: Double? = nil
@@ -29,16 +30,25 @@ struct GameOverSheet: View {
     /// disclosure button shows the player what they missed so the
     /// game-over screen lands as a teaching moment rather than a wall.
     var missedTrio: [SetCard]? = nil
+    var challenge: FriendChallenge?
     let onPlayAgain: () -> Void
     let onChangeMode: () -> Void
 
     @State private var showsMissedTrio = false
 
     var body: some View {
+        ScrollView {
+            resultContent
+        }
+    }
+
+    private var resultContent: some View {
         VStack(spacing: 24) {
             VStack(spacing: 8) {
                 Text(title)
                     .font(.largeTitle.bold())
+                Text("^[\(score) point](inflect: true)")
+                    .font(.title.bold())
                 // Inflected on the trio count, not the multiplier-weighted
                 // score, so the subtitle stays accurate when combos make
                 // `score` larger than the number of trios claimed.
@@ -46,7 +56,14 @@ struct GameOverSheet: View {
                     .font(.title3)
                     .foregroundStyle(.secondary)
 
-                if mode == .timeAttack {
+                EarnedRewards(items: rewards)
+
+                if let challenge {
+                    ShareLink(item: challenge.invitation) {
+                        Label("Share Challenge", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else if mode == .timeAttack {
                     bestScoreBadge
                         .padding(.top, 8)
                 }
@@ -120,13 +137,14 @@ struct GameOverSheet: View {
 
     private var title: String {
         switch mode {
-        case .timeAttack: return "Time's Up!"
+        case .timeAttack: return strandedCardCount == nil ? "Time's Up!" : "Deck Complete"
         default: return "Game Complete"
         }
     }
 
     private var primaryButtonTitle: String {
-        mode == .timeAttack ? "Play Again" : "New Game"
+        if challenge != nil { return "Replay Deck" }
+        return mode == .timeAttack ? "Play Again" : "New Game"
     }
 
     private var announcement: String {
@@ -152,7 +170,7 @@ struct GameOverSheet: View {
                 statBadge(
                     icon: "flame.fill",
                     iconColor: .orange,
-                    text: "×\(streak) best streak",
+                    text: "\(streak) in a row",
                     accessibility: "Longest streak: \(streak) trios in a row"
                 )
             }

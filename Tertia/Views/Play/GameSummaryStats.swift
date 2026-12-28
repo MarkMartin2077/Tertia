@@ -119,3 +119,25 @@ private struct SummaryTile: View {
     )
     .padding()
 }
+
+struct EarnedRewards: View {
+    let items: [String]
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(spacing: 6) {
+                Label("Unlocked", systemImage: "trophy.fill")
+                    .font(.headline)
+                Text(items.formatted(.list(type: .and)))
+                    .multilineTextAlignment(.center)
+                Text("View in Stats → Achievements")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .frame(maxWidth: .infinity)
+            .background(.orange.opacity(0.12), in: .rect(cornerRadius: 18))
+            .accessibilityElement(children: .combine)
+        }
+    }
+}

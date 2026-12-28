@@ -15,7 +15,10 @@ import UIKit
 struct DailyGameOverSheet: View {
     let date: Date
     let score: Int
+    var rewards: [String] = []
     let streak: Int
+    var hints = 0
+    var mistakes = 0
     var fastestSetSeconds: Double? = nil
     var longestStreak: Int? = nil
     var strandedCardCount: Int? = nil
@@ -44,18 +47,11 @@ struct DailyGameOverSheet: View {
         date.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
-    private var shareText: String {
-        let trioWord = totalTriosFound == 1 ? "trio" : "trios"
-        var lines = [
-            "🟪 Tertia Daily — \(date.formatted(.dateTime.month(.abbreviated).day()))",
-            "💯 \(score) points",
-            "🎯 \(totalTriosFound) \(trioWord)"
-        ]
-        if streak > 1 {
-            lines.append("🔥 \(streak)-day streak")
-        }
-        return lines.joined(separator: "\n")
+    private var result: DailyRecord {
+        DailyRecord(day: date, score: score, trios: totalTriosFound, hints: hints, mistakes: mistakes)
     }
+
+    private var shareText: String { result.shareText(streak: streak) }
 
     var body: some View {
         ScrollView {
@@ -67,6 +63,18 @@ struct DailyGameOverSheet: View {
                     accent: accent,
                     heroSize: heroScoreSize
                 )
+
+                VStack(spacing: 6) {
+                    Text(result.assistance ?? "")
+                        .font(.headline)
+                        .foregroundStyle(accent)
+                    let attempts = totalTriosFound + mistakes
+                    let accuracy = Double(totalTriosFound) / Double(max(1, attempts))
+                    Text("\(accuracy.formatted(.percent.precision(.fractionLength(0)))) accuracy · ^[\(mistakes) mistake](inflect: true)")
+                        .font(.subheadline)
+                }
+
+                EarnedRewards(items: rewards)
 
                 if streak >= 2 {
                     DailyStreakBadge(streak: streak, accent: accent)
@@ -119,7 +127,7 @@ struct DailyGameOverSheet: View {
             let trioWord = totalTriosFound == 1 ? "trio" : "trios"
             UIAccessibility.post(
                 notification: .announcement,
-                argument: "Today's puzzle complete. You found \(totalTriosFound) \(trioWord)."
+                argument: "Daily puzzle complete. You found \(totalTriosFound) \(trioWord)."
             )
         }
     }
@@ -167,12 +175,12 @@ private struct DailyResultHeader: View {
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
                 .tracking(1.4)
-            Text("Today's Puzzle")
+            Text("Daily Puzzle")
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Today's Puzzle, \(dateLabel)")
+        .accessibilityLabel("Daily Puzzle, \(dateLabel)")
     }
 }
 
@@ -255,8 +263,8 @@ private struct DailyBestMomentsRow: View {
                     BestMomentTile(
                         icon: "flame.fill",
                         iconColor: .red,
-                        value: "×\(streak)",
-                        caption: "Best Combo"
+                        value: "\(streak)",
+                        caption: "Longest Run"
                     )
                 }
             }

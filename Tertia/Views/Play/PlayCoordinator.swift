@@ -18,10 +18,13 @@ struct PlayCoordinator: View {
     /// first-run auto-launch path. `nil` means "user tapped the mode card."
     @Binding var requestedTutorialSource: TutorialAnalytics.Source?
     @Environment(GameCenterService.self) private var gameCenter
+    @AppStorage("timeAttackSeconds") private var duration = 300
     @State private var activeMode: GameMode?
     /// Non-nil means the tutorial fullScreenCover is showing. Carries the
     /// entry source so analytics can distinguish auto-launch / mode-card
     /// tap / Settings replay cohorts.
+    @State private var afterTutorial: GameMode?
+    @State private var inviteAfterTutorial: PendingMatchInvite?
     @State private var tutorialSource: TutorialAnalytics.Source?
     @State private var versusFlow: VersusFlow?
     @State private var matchmakingError: MatchmakingError?
@@ -53,23 +56,23 @@ struct PlayCoordinator: View {
             onVersus: { openVersusModeSelect() }
         )
         .fullScreenCover(item: $activeMode) { mode in
-            GameView(mode: mode, onExit: { activeMode = nil })
+            GameView(mode: mode, duration: duration, onExit: { activeMode = nil })
         }
-        .fullScreenCover(item: $tutorialSource) { source in
-            TutorialView(source: source, onExit: { completedNaturally, nextMode in
+        .fullScreenCover(item: $tutorialSource, onDismiss: {
+            if let invite = inviteAfterTutorial {
+                inviteAfterTutorial = nil
+                afterTutorial = nil
+                acceptInvite(invite)
+            } else if let next = afterTutorial {
+                afterTutorial = nil
+                startMode(next)
+            }
+        }) { source in
+            TutorialView(source: source) { completed, next in
+                if completed { hasFinishedTutorial = true }
+                afterTutorial = next
                 tutorialSource = nil
-                if completedNaturally {
-                    hasFinishedTutorial = true
-                }
-                if let nextMode {
-                    // "Play Normal" from the completion sheet — kick off a
-                    // fresh game once the tutorial cover finishes dismissing.
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(350))
-                        startMode(nextMode)
-                    }
-                }
-            })
+            }
         }
         .fullScreenCover(item: $versusFlow) { flow in
             switch flow {
@@ -135,7 +138,12 @@ struct PlayCoordinator: View {
         }
         .onChange(of: requestedMode) { _, newValue in
             if let mode = newValue {
-                startMode(mode)
+                if tutorialSource != nil {
+                    afterTutorial = mode
+                    tutorialSource = nil
+                } else {
+                    startMode(mode)
+                }
                 requestedMode = nil
             }
         }
@@ -146,6 +154,8 @@ struct PlayCoordinator: View {
             }
         }
         .onAppear {
+            // Players who finished before the badge existed still earn it.
+            if hasFinishedTutorial { Mastery.finishTutorial(defaults: .standard) }
             if let mode = requestedMode {
                 startMode(mode)
                 requestedMode = nil
@@ -168,6 +178,13 @@ struct PlayCoordinator: View {
     /// will surface a mismatch and decline the match cleanly. Phase 2
     /// limitation; revisit when invite metadata grows a variant field.
     private func acceptInvite(_ pending: PendingMatchInvite) {
+        // Two covers can't present at once, so close the tutorial first. Its
+        // progress is already saved.
+        guard tutorialSource == nil else {
+            inviteAfterTutorial = pending
+            tutorialSource = nil
+            return
+        }
         versusFlow = .matchmaker(.acceptedInvite(pending.invite), .normal)
     }
 
@@ -238,7 +255,7 @@ struct PlayCoordinator: View {
             tutorialSource = source
             return
         }
-        lastGameModeRaw = mode.rawValue
+        if mode != .daily { lastGameModeRaw = mode.rawValue }
         activeMode = mode
     }
 

@@ -97,7 +97,7 @@ struct TimeAttackTrendChart: View {
 
     private var trendSummary: String {
         guard let first = sorted.first, let last = sorted.last, sorted.count >= 2 else {
-            return sorted.first.map { "Single run: \($0.score) trios" } ?? "No runs"
+            return sorted.first.map { "Single run: \($0.score) points" } ?? "No runs"
         }
         let direction = last.score > first.score ? "improved" : (last.score < first.score ? "declined" : "held steady")
         return "Over \(sorted.count) runs, score has \(direction). Most recent: \(last.score)."

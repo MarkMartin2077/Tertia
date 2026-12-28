@@ -32,6 +32,12 @@ enum ColorSchemePreference: String, CaseIterable, Identifiable {
 }
 
 struct SettingsView: View {
+    @AppStorage("classicCoaching") private var classicCoaching = true
+    @AppStorage("automaticDeals") private var automaticDeals = false
+
+    @AppStorage("colorInitials") private var initials = false
+    @AppStorage("contrastInk") private var contrastInk = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @AppStorage("colorSchemePreference") private var colorSchemePreference: ColorSchemePreference = .system
     @AppStorage("soundEnabled") private var soundEnabled: Bool = true
     @AppStorage("hapticsEnabled") private var hapticsEnabled: Bool = true
@@ -52,6 +58,35 @@ struct SettingsView: View {
                             Text(preference.label).tag(preference)
                         }
                     }
+                    BoardPicker()
+                }
+
+                Section {
+                    Toggle("High-contrast symbols", isOn: $contrastInk)
+                    if differentiate {
+                        Label("Color labels enabled by iOS", systemImage: "checkmark.circle.fill")
+                    } else {
+                        Toggle("Show color labels", isOn: $initials)
+                    }
+                    HStack {
+                        ForEach(CardColor.allCases, id: \.self) { color in
+                            ExampleCard(card: SetCard(shape: .circle, count: .one, color: color, fill: .filled))
+                        }
+                    }
+                    .frame(maxHeight: 90)
+                } header: {
+                    Text("Card visibility")
+                } footer: {
+                    Text("R, G and B identify red, green and blue. Labels also appear when Differentiate Without Color is on.")
+                }
+
+                Section {
+                    Toggle("Explain Classic mistakes", isOn: $classicCoaching)
+                    Toggle("Deal automatically", isOn: $automaticDeals)
+                } header: {
+                    Text("Solo play")
+                } footer: {
+                    Text("Add cards when no trio remains. Time Attack always deals automatically. Choose 1, 3 or 5 minutes before starting. Each trio adds 3 seconds, up to 30 extra seconds per round.")
                 }
 
                 Section("Audio & Haptics") {
@@ -86,7 +121,7 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Replay tutorial")
-                        .accessibilityHint("Restart the 10-puzzle tutorial from the beginning")
+                        .accessibilityHint("Open the \(TutorialPuzzles.count) tutorial puzzles")
                     }
                     Link(destination: AppLinks.support) {
                         ExternalLinkRow(title: "Support", systemImage: "questionmark.circle")

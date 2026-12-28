@@ -1,150 +1,177 @@
-//
-//  TutorialController.swift
-//  Tertia
-//
-//  Created by Mark Martin on 5/17/26.
-//
-
 import Foundation
 import Observation
-import SwiftUI
 
-/// Drives a 12-puzzle tutorial run. Wraps `TutorialPuzzles` + `explain(_:)`;
-/// deliberately omits scoring, deck/refill, and timers — those belong to
-/// `SetGame` and aren't tutorial concerns. Wrong picks have no consequence
-/// beyond the verdict bar; the tutorial is intentionally the safest place
-/// for the player to be wrong.
-@MainActor
-@Observable
-final class TutorialController {
-    private(set) var currentIndex: Int = 0
-    private(set) var selectedCards: [SetCard] = []
-    private(set) var verdict: SetExplanation? = nil
-    private(set) var celebration: CelebrationLevel? = nil
-    private(set) var isComplete: Bool = false
-    private(set) var finishedNaturally: Bool = false
+/// Save the order by puzzle-local index. UUIDs are regenerated on launch.
+struct TutorialRun: Codable {
+    static let key = "tutorial.run.v2"
+    var index = 0
+    var firstTryCount = 0
+    var mistakes = 0
+    var usedHint = false
+    var predictionStep = 0
+    var order: [Int] = []
+    var selected: [Int] = []
+    var hasDealt: Bool?
 
-    /// The cards as the player currently sees them, shuffled. Hand-authored
-    /// puzzles put the solution in positions 0/1/2 — without shuffling, an
-    /// observant player would learn "the answer is always the first 3
-    /// cards" by puzzle 3. Reshuffled on advance AND on wrong-pick dismissal
-    /// so the player can't memorize positions across retries.
-    private(set) var displayedCards: [SetCard] = TutorialPuzzles.all[0].cards.shuffled()
-
-    /// Lifetime furthest tutorial puzzle reached, 1-based. `0` means no
-    /// tutorial started. Persists across sessions and never auto-resets
-    /// (Settings "replay tutorial" deliberately preserves this stat).
-    /// `@ObservationIgnored` because `@AppStorage` provides its own
-    /// observation via `UserDefaults`; double-tracking emits a warning.
-    @ObservationIgnored
-    @AppStorage("tutorialFurthestPuzzleReached")
-    private var furthestPuzzleReached: Int = 0
-
-    /// True once the player has skipped the tutorial at any point.
-    /// Combined with `hasFinishedTutorial`, gates the first-run auto-launch
-    /// in `ContentView` — never re-trap a player who already opted out.
-    @ObservationIgnored
-    @AppStorage("hasSkippedTutorial")
-    private var hasSkippedTutorial: Bool = false
-
-    var currentPuzzle: TutorialPuzzle {
-        precondition(
-            TutorialPuzzles.all.indices.contains(currentIndex),
-            "TutorialController.currentIndex (\(currentIndex)) out of bounds for TutorialPuzzles.all (count: \(TutorialPuzzles.all.count))"
-        )
-        return TutorialPuzzles.all[currentIndex]
-    }
-    var progressText: String { "\(currentIndex + 1) / \(TutorialPuzzles.count)" }
-    var hint: String? { currentPuzzle.hint }
-    var isCapstone: Bool { currentIndex == TutorialPuzzles.count - 1 }
-
-    /// Selection sets used by the view for highlighting. Computed from
-    /// `selectedCards` for cheap identity lookup.
-    var selectedIds: Set<UUID> { Set(selectedCards.map(\.id)) }
-
-    /// While the verdict bar is showing the player can't toggle cards
-    /// further — `select(_:)` is a no-op in that state.
-    var isVerdictShowing: Bool { verdict != nil }
-
-    func select(_ card: SetCard) {
-        guard !isVerdictShowing else { return }
-        if let existing = selectedCards.firstIndex(where: { $0.id == card.id }) {
-            selectedCards.remove(at: existing)
-            return
+    /// Keeps the player's place even when an update changes a lesson's cards.
+    /// Only the saved board resets, and the controller deals a fresh one.
+    static func load(_ data: Data) -> Self? {
+        guard var run = try? JSONDecoder().decode(Self.self, from: data),
+              TutorialPuzzles.all.indices.contains(run.index),
+              (0...run.index).contains(run.firstTryCount),
+              (0...4).contains(run.predictionStep), run.mistakes >= 0 else { return nil }
+        let cards = TutorialPuzzles.all[run.index].cards
+        guard run.order.sorted() == Array(cards.indices),
+              run.selected.count <= 3,
+              Set(run.selected).count == run.selected.count,
+              run.selected.allSatisfy(cards.indices.contains) else {
+            run.order = []
+            run.selected = []
+            run.hasDealt = nil
+            return run
         }
-        guard selectedCards.count < 3 else { return }
-        selectedCards.append(card)
-        if selectedCards.count == 3 {
-            evaluate()
-        }
-    }
-
-    /// Called when the player dismisses the verdict bar. Wrong picks reset
-    /// the selection and stay on the same puzzle; correct picks advance
-    /// after the celebration has held.
-    func dismissVerdict() {
-        guard let verdict else { return }
-        if verdict.isSet {
-            advance()
-        } else {
-            self.verdict = nil
-            selectedCards = []
-            celebration = nil
-            // Reshuffle so a retry isn't visually identical — prevents the
-            // player from rote-eliminating positions and forces a fresh look.
-            displayedCards = currentPuzzle.cards.shuffled()
-        }
-    }
-
-    func skip() {
-        finishedNaturally = false
-        isComplete = true
-        hasSkippedTutorial = true
-    }
-
-    private func evaluate() {
-        let explanation = explain(selectedCards)
-        verdict = explanation
-        guard explanation.isSet else { return }
-        celebration = celebrationLevel(for: currentIndex)
-    }
-
-    private func advance() {
-        verdict = nil
-        celebration = nil
-        selectedCards = []
-        let next = currentIndex + 1
-        // Update furthest-reached AFTER advancing, so finishing puzzle 1 records "2"
-        // (player reached puzzle 2). Capstone completion records "12" (passed the
-        // capstone) — there is no puzzle 13.
-        if next >= TutorialPuzzles.count {
-            finishedNaturally = true
-            isComplete = true
-            furthestPuzzleReached = max(furthestPuzzleReached, TutorialPuzzles.count)
-        } else {
-            currentIndex = next
-            displayedCards = currentPuzzle.cards.shuffled()
-            furthestPuzzleReached = max(furthestPuzzleReached, next + 1)
-        }
-    }
-
-    private func celebrationLevel(for index: Int) -> CelebrationLevel {
-        let oneBased = index + 1
-        switch oneBased {
-        case 1: return .small(copy: "Nice!")
-        case 2: return .small(copy: "You got it!")
-        case 3: return .small(copy: "That's a trio!")
-        case 4: return .small(copy: "Four for four!")
-        case 12: return .capstone
-        default: return .medium
-        }
+        return run
     }
 }
 
-/// Celebration tier applied on a correct pick. Drives both haptic and view
-/// overlay so the intensity curve matches the hint-fade curve.
-nonisolated enum CelebrationLevel: Equatable {
-    case small(copy: String)
-    case medium
-    case capstone
+@MainActor
+@Observable
+final class TutorialController {
+    private(set) var currentIndex: Int
+    private(set) var firstTryCount: Int
+    private(set) var wrongAttempts: Int
+    private(set) var predictionStep: Int
+    private(set) var usedHint: Bool
+    private(set) var hasDealt: Bool
+    private(set) var selectedCards: [SetCard]
+    private(set) var displayedCards: [SetCard]
+    private(set) var verdict: SetExplanation?
+    private(set) var isComplete = false
+    private(set) var finishedNaturally = false
+    let isReplay: Bool
+    private let defaults: UserDefaults
+
+    init(resume: TutorialRun? = nil, replay: Int? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        isReplay = replay != nil
+        let run = replay.map { TutorialRun(index: $0) } ?? resume ?? TutorialRun()
+        currentIndex = run.index
+        firstTryCount = run.firstTryCount
+        wrongAttempts = run.mistakes
+        predictionStep = run.predictionStep
+        usedHint = run.usedHint
+        hasDealt = run.hasDealt ?? false
+        let cards = TutorialPuzzles.all[run.index].cards
+        displayedCards = run.order.isEmpty ? TutorialPuzzles.all[run.index].shuffledCards() : run.order.map { cards[$0] }
+        selectedCards = run.selected.map { cards[$0] }
+        if selectedCards.count == 3 {
+            verdict = explain(selectedCards)
+        }
+    }
+
+    var currentPuzzle: TutorialPuzzle { TutorialPuzzles.all[currentIndex] }
+    var needsDeal: Bool { currentPuzzle.dealCount > 0 && !hasDealt }
+    var visibleCards: [SetCard] {
+        needsDeal ? Array(displayedCards.dropLast(currentPuzzle.dealCount)) : displayedCards
+    }
+    var isCapstone: Bool { currentIndex == TutorialPuzzles.count - 1 }
+    var selectedIds: Set<UUID> { Set(selectedCards.map(\.id)) }
+    var isPrediction: Bool { currentPuzzle.index == 6 }
+    /// Lesson 6 has its own coaching, the last lesson has no help, and a board
+    /// that still needs dealing has no pair to point at.
+    var allowsHint: Bool { !isPrediction && !isCapstone && !needsDeal }
+    var needsAutomaticHint: Bool { allowsHint && wrongAttempts >= 2 }
+    var isVerdictShowing: Bool { verdict != nil }
+
+    func save() {
+        guard !isReplay, !isComplete else { return }
+        let cards = currentPuzzle.cards
+        let run = TutorialRun(index: currentIndex, firstTryCount: firstTryCount,
+                              mistakes: wrongAttempts, usedHint: usedHint,
+                              predictionStep: predictionStep,
+                              order: displayedCards.compactMap { cards.firstIndex(of: $0) },
+                              selected: selectedCards.compactMap { cards.firstIndex(of: $0) },
+                              hasDealt: hasDealt)
+        if let data = try? JSONEncoder().encode(run) {
+            defaults.set(data, forKey: TutorialRun.key)
+        }
+    }
+
+    func select(_ card: SetCard) {
+        guard !isComplete, !isVerdictShowing, visibleCards.contains(card) else { return }
+        if let existing = selectedCards.firstIndex(of: card) {
+            selectedCards.remove(at: existing)
+        } else {
+            selectedCards.append(card)
+            if selectedCards.count == 3 {
+                let explanation = explain(selectedCards)
+                verdict = explanation
+                if !explanation.isSet { wrongAttempts += 1 }
+            }
+        }
+        save()
+    }
+
+    func dealThree() {
+        guard !isComplete, !isVerdictShowing, needsDeal else { return }
+        selectedCards = []
+        hasDealt = true
+        save()
+    }
+
+    func advancePrediction() {
+        guard !isComplete, isPrediction, predictionStep < 4 else { return }
+        predictionStep += 1
+        save()
+    }
+
+    func recordMistake() {
+        guard !isComplete else { return }
+        wrongAttempts += 1
+        save()
+    }
+
+    func markHintUsed() {
+        guard !isComplete else { return }
+        usedHint = true
+        save()
+    }
+
+    func dismissVerdict() {
+        guard let result = verdict, !isComplete else { return }
+        verdict = nil
+        selectedCards = []
+        if result.isSet {
+            if isReplay {
+                isComplete = true
+                return
+            }
+            if wrongAttempts == 0 { firstTryCount += 1 }
+            let furthest = max(defaults.integer(forKey: "tutorialFurthestPuzzleReached"),
+                               min(currentIndex + 2, TutorialPuzzles.count))
+            defaults.set(furthest, forKey: "tutorialFurthestPuzzleReached")
+            if isCapstone {
+                defaults.set(firstTryCount, forKey: "tutorial.lastFirstTry")
+                defaults.set(true, forKey: "hasFinishedTutorial")
+                Mastery.finishTutorial(defaults: defaults)
+                defaults.removeObject(forKey: TutorialRun.key)
+                finishedNaturally = true
+                isComplete = true
+                return
+            }
+            currentIndex += 1
+            wrongAttempts = 0
+            predictionStep = 0
+            usedHint = false
+            hasDealt = false
+            displayedCards = currentPuzzle.shuffledCards()
+        }
+        save()
+    }
+
+    func skip() {
+        guard !isComplete else { return }
+        save()
+        isComplete = true
+    }
 }

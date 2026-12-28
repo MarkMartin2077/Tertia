@@ -1,190 +1,98 @@
-//
-//  DailyHeroCard.swift
-//  Tertia
-//
-//  Created by Mark Martin on 4/28/26.
-//
-
 import SwiftUI
 
 struct DailyHeroCard: View {
-    enum Status {
-        case ready(streak: Int)
-        case completed(score: Int, streak: Int, shareText: String)
-    }
-
-    let dateText: String
-    let status: Status
+    let record: DailyRecord?
+    let streak: Int
     let onPlay: () -> Void
-    var onDismiss: (() -> Void)? = nil
+    let onArchive: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "calendar")
-                    Text(dateText)
-                        .font(.subheadline.bold())
-                }
-                .foregroundStyle(.purple)
-
+                Label("Daily Puzzle", systemImage: "calendar").font(.headline)
                 Spacer()
-
-                statusBadge
+                Button("Archive", systemImage: "clock", action: onArchive)
+                    .font(.subheadline.bold())
+                    .padding(.vertical, 8)
             }
-
-            Text("Daily Puzzle")
-                .font(.title2.bold())
-
-            subtitleArea
-
-            actionButton
-                .padding(.top, 4)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [.purple.opacity(0.28), .pink.opacity(0.16)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: .rect(cornerRadius: 20)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(Color.purple.opacity(0.4), lineWidth: 1.5)
-        }
-    }
-
-    @ViewBuilder
-    private var statusBadge: some View {
-        switch status {
-        case .ready:
-            Text("READY")
-                .font(.caption.bold())
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Color.green.opacity(0.22), in: .capsule)
-                .foregroundStyle(.green)
-        case .completed:
-            HStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
-                    Text("DONE")
-                        .font(.caption.bold())
+            if let record {
+                Text("^[\(record.score) point](inflect: true)").font(.title2.bold())
+                if let trios = record.trios {
+                    Text(["\(trios) \(trios == 1 ? "trio" : "trios")", record.assistance]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .font(.subheadline)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Color.green.opacity(0.22), in: .capsule)
-                .foregroundStyle(.green)
-
-                if let onDismiss {
-                    Button(action: onDismiss) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.purple.opacity(0.55))
-                            .symbolRenderingMode(.hierarchical)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hide today's puzzle")
-                    .accessibilityHint("Hides the daily puzzle card until tomorrow")
+                ShareLink(item: record.shareText(streak: streak)) {
+                    Label("Share Result", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                 }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var subtitleArea: some View {
-        switch status {
-        case .ready(let streak):
-            if streak > 0 {
-                HStack(spacing: 6) {
-                    Image(systemName: "flame.fill")
-                        .foregroundStyle(.orange)
-                    Text("Keep your \(streak)-day streak alive")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                }
+                .buttonStyle(.bordered)
             } else {
-                Text("Same puzzle for everyone today. Find every set.")
+                Text("Everyone plays the same deck today. Finish without hints for an unassisted result.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Button(action: onPlay) {
+                    Text("Start Today").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
             }
-        case .completed(let score, let streak, _):
-            HStack(spacing: 20) {
-                statBlock(value: "\(score)", label: score == 1 ? "Trio" : "Trios")
-                if streak > 0 {
-                    statBlock(value: "\(streak)", label: streak == 1 ? "Day" : "Days", icon: "flame.fill", iconColor: .orange)
+        }
+        .tint(.indigo)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+        .padding(.top, 6)
+        .background(.indigo.opacity(0.1), in: .rect(cornerRadius: 20))
+    }
+}
+
+struct PuzzleArchive: View {
+    @Environment(DailyStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var replay: PuzzleDay?
+
+    private struct PuzzleDay: Identifiable {
+        let id: Date
+    }
+
+    private var days: [Date] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        return (1...30).compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(days, id: \.self) { day in
+                        Button {
+                            replay = PuzzleDay(id: day)
+                        } label: {
+                            HStack {
+                                Text(day, format: .dateTime.month().day()).font(.headline)
+                                Spacer()
+                                if let record = store.pastRecords.last(where: { Calendar.current.isDate($0.day, inSameDayAs: day) }) {
+                                    Text("\(record.score) pts").foregroundStyle(.secondary)
+                                }
+                                Image(systemName: "play.fill").foregroundStyle(.indigo)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Replay the past 30 days without changing your daily score or streak.")
+                        .textCase(nil)
                 }
             }
-        }
-    }
-
-    @ViewBuilder
-    private func statBlock(value: String, label: String, icon: String? = nil, iconColor: Color = .purple) -> some View {
-        HStack(spacing: 6) {
-            if let icon {
-                Image(systemName: icon)
-                    .foregroundStyle(iconColor)
+            .navigationTitle("Daily Archive")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "xmark") { dismiss() }
+                }
             }
-            VStack(alignment: .leading, spacing: -2) {
-                Text(value)
-                    .font(.title3.bold())
-                    .monospacedDigit()
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            .fullScreenCover(item: $replay) { day in
+                GameView(mode: .daily, puzzleDate: day.id, onExit: { replay = nil })
             }
         }
     }
-
-    @ViewBuilder
-    private var actionButton: some View {
-        switch status {
-        case .ready:
-            Button(action: onPlay) {
-                Label("Start Today", systemImage: "play.fill")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(.purple)
-        case .completed(_, _, let shareText):
-            ShareLink(item: shareText) {
-                Label("Share Result", systemImage: "square.and.arrow.up")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .tint(.purple)
-        }
-    }
-}
-
-#Preview("Ready — no streak") {
-    DailyHeroCard(
-        dateText: "Apr 29",
-        status: .ready(streak: 0),
-        onPlay: {}
-    )
-    .padding()
-}
-
-#Preview("Ready — with streak") {
-    DailyHeroCard(
-        dateText: "Apr 29",
-        status: .ready(streak: 3),
-        onPlay: {}
-    )
-    .padding()
-}
-
-#Preview("Completed") {
-    DailyHeroCard(
-        dateText: "Apr 29",
-        status: .completed(score: 8, streak: 5, shareText: "Tertia Daily — 8 trios"),
-        onPlay: {}
-    )
-    .padding()
 }

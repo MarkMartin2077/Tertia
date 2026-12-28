@@ -18,7 +18,8 @@ final class StatsViewModel {
 
     /// Time Attack duration (in seconds) the leaderboard filters on. Mirrors
     /// the same constant used by `GameView`'s default for `TimeAttackController`.
-    let timeAttackDuration = 300
+    var timeAttackDuration = 300
+    var hasAnyTimedRuns: Bool { !highScoreStore.entries.isEmpty }
 
     init(
         highScoreStore: HighScoreStore,
@@ -94,9 +95,21 @@ final class StatsViewModel {
     // MARK: - Game duration history
 
     /// All sessions whose duration is meaningful — excludes Time Attack since
-    /// it always runs the full 5 minutes.
+    /// its duration is controlled by the timer.
     var gameDurationSessions: [GameSessionRecord] {
         sessionStore.durationTrackedSessions
+    }
+
+    /// Compare like-for-like rounds, weighting each solved trio equally.
+    var classicPace: (seconds: Double, change: Double)? {
+        let runs = gameDurationSessions.filter { $0.mode == .normal && $0.trioCount > 0 && $0.durationSeconds > 0 }
+            .sorted { $0.date < $1.date }.suffix(6)
+        guard runs.count == 6 else { return nil }
+        func pace(_ group: ArraySlice<GameSessionRecord>) -> Double {
+            group.reduce(0.0) { $0 + $1.durationSeconds } / Double(group.reduce(0) { $0 + $1.trioCount })
+        }
+        let recent = pace(runs.suffix(3))
+        return (recent, recent / pace(runs.prefix(3)) - 1)
     }
 
     var hasGameDurationHistory: Bool {

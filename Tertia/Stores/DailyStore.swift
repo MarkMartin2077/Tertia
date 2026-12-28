@@ -12,6 +12,25 @@ struct DailyRecord: Codable, Equatable {
     /// Start-of-day for the calendar day this record applies to.
     let day: Date
     let score: Int
+    // Missing in score-only records from previous releases.
+    var trios: Int?
+    var hints: Int?
+    var mistakes: Int?
+
+    var assistance: String? {
+        guard let hints else { return nil }
+        return hints == 0 ? "Unassisted" : "Assisted · \(hints) \(hints == 1 ? "hint" : "hints")"
+    }
+
+    func shareText(streak: Int) -> String {
+        let date = day.formatted(.dateTime.month(.abbreviated).day())
+        var lines = ["Tertia Daily · \(date)", "\(score) \(score == 1 ? "point" : "points")"]
+        if let trios { lines.append("\(trios) \(trios == 1 ? "trio" : "trios")") }
+        if let assistance { lines.append(assistance) }
+        if let mistakes { lines.append("\(mistakes) \(mistakes == 1 ? "mistake" : "mistakes")") }
+        if streak > 1 { lines.append("\(streak)-day streak") }
+        return lines.joined(separator: "\n")
+    }
 }
 
 @Observable
@@ -67,7 +86,7 @@ final class DailyStore {
 
     /// Records a completed daily run. First completion of a given day wins —
     /// subsequent completions for the same day are ignored.
-    func recordCompletion(score: Int, on date: Date = .now) {
+    func recordCompletion(score: Int, trios: Int? = nil, hints: Int? = nil, mistakes: Int? = nil, on date: Date = .now) {
         let dayStart = calendar.startOfDay(for: date)
 
         if let last = lastPlayedDate, calendar.isDate(last, inSameDayAs: dayStart) {
@@ -88,7 +107,7 @@ final class DailyStore {
 
         bestStreak = max(bestStreak, currentStreak)
         lastPlayedDate = dayStart
-        let record = DailyRecord(day: dayStart, score: score)
+        let record = DailyRecord(day: dayStart, score: score, trios: trios, hints: hints, mistakes: mistakes)
         todaysRecord = record
         appendToHistory(record)
         save()
@@ -112,7 +131,7 @@ final class DailyStore {
     }
 
     /// Drops `todaysRecord` if a new calendar day has started since it was set.
-    private func rolloverIfNeeded() {
+    func rolloverIfNeeded() {
         let today = calendar.startOfDay(for: .now)
         if let record = todaysRecord, !calendar.isDate(record.day, inSameDayAs: today) {
             todaysRecord = nil

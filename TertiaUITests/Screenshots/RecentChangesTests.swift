@@ -38,9 +38,9 @@ final class RecentChangesTests: XCTestCase {
     @MainActor
     func testCaptureModeSelectWithVersusHero() throws {
         let app = launch()
-        XCTAssertTrue(app.staticTexts["Choose Mode"].waitForExistence(timeout: 3))
-        // VersusHeroCard renders the "Race a friend" headline.
-        XCTAssertTrue(app.staticTexts["Race a friend"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Tertia"].waitForExistence(timeout: 3))
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["versusChooseModeButton"].waitForExistence(timeout: 3))
         capture("recent-mode-select-versus-hero")
     }
 

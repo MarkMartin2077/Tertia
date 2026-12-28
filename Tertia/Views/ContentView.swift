@@ -13,8 +13,8 @@ enum AppTab: Hashable {
 
 struct ContentView: View {
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    @AppStorage("hasFinishedTutorial") private var hasFinishedTutorial = false
-    @AppStorage("hasSkippedTutorial") private var hasSkippedTutorial = false
+    @State private var introductoryMode: GameMode?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(GameCenterService.self) private var gameCenter
     @Environment(HighScoreStore.self) private var highScoreStore
     @Environment(DailyStore.self) private var dailyStore
@@ -46,18 +46,23 @@ struct ContentView: View {
                 })
             }
         }
-        .fullScreenCover(isPresented: showingOnboarding) {
-            OnboardingView()
-        }
-        .onChange(of: hasCompletedOnboarding) { _, completed in
-            // First-run auto-launch: the moment onboarding finishes, drop
-            // the player into the tutorial. Skip if they've already
-            // finished or explicitly skipped it (Settings replay path —
-            // never re-trap a player who opted out).
-            guard completed, !hasFinishedTutorial, !hasSkippedTutorial else { return }
-            requestedTutorialSource = .firstRunAutoLaunch
-            requestedPlayMode = .tutorial
+        .fullScreenCover(isPresented: showingOnboarding, onDismiss: {
+            guard let mode = introductoryMode else { return }
+            introductoryMode = nil
+            if mode == .tutorial { requestedTutorialSource = .firstRunAutoLaunch }
             selectedTab = .play
+            requestedPlayMode = mode
+        }) {
+            OnboardingView { mode in
+                introductoryMode = mode
+                hasCompletedOnboarding = true
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { dailyStore.rolloverIfNeeded() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            dailyStore.rolloverIfNeeded()
         }
         .onChange(of: gameCenter.isAuthenticated) { _, newValue in
             guard newValue else { return }

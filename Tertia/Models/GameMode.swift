@@ -25,7 +25,7 @@ nonisolated enum GameMode: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self {
         case .practice: return "Practice"
-        case .normal: return "Normal"
+        case .normal: return "Classic"
         case .timeAttack: return "Time Attack"
         case .daily: return "Daily Puzzle"
         case .versus: return "Versus"
@@ -37,10 +37,10 @@ nonisolated enum GameMode: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .practice: return "Get feedback on every pick to learn the rules through play."
         case .normal: return "The classic experience. Hints available when you need them."
-        case .timeAttack: return "5 minutes. No hints. Score as many sets as you can."
+        case .timeAttack: return "Race the clock for 1, 3 or 5 minutes. No hints."
         case .daily: return "Same puzzle for everyone, refreshes daily."
         case .versus: return "Race a friend on the same deck. First to claim each trio wins the points."
-        case .tutorial: return "Learn the rules in 10 hand-crafted puzzles."
+        case .tutorial: return "Learn the rules in \(TutorialPuzzles.count) guided puzzles."
         }
     }
 

@@ -8,7 +8,7 @@ Love games like **Set**? Tertia is a fast, focused pattern-matching card game bu
 
 ---
 
-## Screenshots
+## Screenshots from the previous layout
 
 ### iPhone
 
@@ -50,14 +50,19 @@ That's the whole rule. Your eyes will fight you anyway.
 ### 🎓 Practice
 Get instant feedback on every pick. Tertia tells you exactly *why* a trio works or doesn't — attribute by attribute, in plain language. The idle hint quietly highlights two cards from a valid trio when you've been staring too long. The fastest way to internalize the rules.
 
-### ▶️ Normal
-The pure experience. Take your time. Use a hint when you're stuck. Deal three more when the board has nothing.
+### Classic
+Take your time. Ask for a hint when you need one. Settings lets you turn on automatic dealing or hide the explanations after a miss.
 
-### ⏱ Time Attack
-**Five minutes. No hints. No safety net.** Every match buys you extra seconds and feeds your **combo multiplier** — chain trios together within the window and watch your score multiply. The board glows orange, the time bonus toasts in, and the clock keeps ticking.
+### Time Attack
+Pick **1, 3 or 5 minutes**. Find trios without hints. The game deals automatically when the board runs out of matches. Each duration has a separate local record. The five-minute game also supports Game Center.
 
-### 📅 Daily Puzzle
-**The same deck for every player, every day.** Solve at your own pace, then share your result. Miss a day and the streak resets — show up tomorrow and it builds again. A "Done" badge tells you when today's solved; come back at midnight for a fresh shuffle.
+### Daily Puzzle
+Everyone starts with the same deck for a given day. The result shows points, trios, mistakes and whether you used hints. Replay any of the previous 30 days in the Archive without affecting your streak.
+
+### Play Together
+- **Versus** connects you to another player through Game Center.
+- **Local Play** lets you race the computer at three speeds or take 20-second turns on one device. The first player to find five trios wins.
+- **Challenge** lets you share a one-minute round after you finish. Paste an invitation under Play → Challenge to try the same starting deck and compare scores. These friendly games are unranked.
 
 ---
 
@@ -67,7 +72,9 @@ The pure experience. Take your time. Use a hint when you're stuck. Deal three mo
 
 **A practice mode that teaches.** Most games tell you you're wrong. Tertia tells you *which attribute* is wrong, every time, in plain English ("two filled, one empty"). After a session of Practice, the rules stop feeling like rules and start feeling like a sense.
 
-**Time bonuses you'll chase.** Time Attack drops you with a 5-minute clock, but every match adds seconds. Strong players can extend a run a long way past the buzzer. The toast pops in next to the timer and the seconds physically tick up — it's the best kind of greedy.
+**Time bonuses.** Each trio adds three seconds, up to 30 extra seconds per round.
+
+**Progress you can see.** Open Stats for weekly goals, eight achievements and three unlockable board themes. After a mistake, try a short exercise on your most frequently missed attribute. After six Classic rounds, compare your pace across the two most recent groups of three.
 
 **A streak you don't want to break.** The Daily Puzzle remembers. The flame icon sits next to your day count. Tomorrow's puzzle is already waiting.
 
@@ -77,13 +84,13 @@ The pure experience. Take your time. Use a hint when you're stuck. Deal three mo
 
 ## Features
 
-- ✅ Four distinct modes (Practice, Normal, Time Attack, Daily Puzzle)
+- ✅ Interactive first game and guided tutorial
 - ✅ Combo multiplier system (×1 → ×2 → ×3) with a 5-second window
-- ✅ Time-bonus seconds awarded for chained trios in Time Attack
+- ✅ Optional high-contrast symbols and color initials
 - ✅ Practice mode verdict bar — explains every trio attribute by attribute
 - ✅ Idle hint halo in Practice (passive, never intrusive)
 - ✅ Per-day puzzle that's identical for everyone, with shareable results
-- ✅ Persistent daily streak, with grace for the puzzle you finish at 11:59
+- ✅ Daily streak for puzzles finished on their scheduled day
 - ✅ Local high-score tracking and best-time stats
 - ✅ Fastest-trio and longest-combo callouts on every game-over sheet
 - ✅ Full VoiceOver labels and Reduce Motion support
@@ -95,7 +102,7 @@ The pure experience. Take your time. Use a hint when you're stuck. Deal three mo
 
 ## What it's like to play
 
-The first time you sit with Tertia, you'll click random combinations and miss. Practice mode walks you through *why*, attribute by attribute, until the rules click. Then you'll move to Normal and start finding trios in three or four seconds. Then you'll try Time Attack and discover that "knowing the rules" and "spotting trios under a clock" are very different skills.
+The first time you sit with Tertia, you'll click random combinations and miss. Practice mode walks you through *why*, attribute by attribute, until the rules click. Then you'll move to Classic and start finding trios in three or four seconds. Then you'll try Time Attack and discover that "knowing the rules" and "spotting trios under a clock" are very different skills.
 
 A week in, the Daily becomes a ritual. Two minutes with coffee. Build the streak.
 

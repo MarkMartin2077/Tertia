@@ -18,6 +18,28 @@ struct DailyStoreTests {
         return (DailyStore(userDefaults: defaults), defaults, suiteName)
     }
 
+    @Test("Daily results persist points separately from matches and hint use")
+    func detailedResult() throws {
+        let (store, defaults, suite) = makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.recordCompletion(score: 65, trios: 18, hints: 2, mistakes: 1)
+        let restored = try #require(DailyStore(userDefaults: defaults).todaysRecord)
+        let share = restored.shareText(streak: 1)
+        #expect(share.contains("65 points"))
+        #expect(share.contains("18 trios"))
+        #expect(share.contains("Assisted"))
+        #expect(share.contains("1 mistake"))
+        #expect(!share.contains("65 trios"))
+    }
+
+    @Test("Old records do not invent trio counts or hint status")
+    func legacyResult() throws {
+        let record = try JSONDecoder().decode(DailyRecord.self, from: Data(#"{"day":0,"score":65}"#.utf8))
+        #expect(record.trios == nil)
+        #expect(record.assistance == nil)
+        #expect(!record.shareText(streak: 1).contains("trio"))
+    }
+
     @Test("Fresh store has no past records")
     func freshStoreEmptyHistory() {
         let (store, _, _) = makeStore()

@@ -18,9 +18,9 @@ struct TutorialPuzzlesTests {
         #expect(TutorialPuzzles.all.map(\.index) == Array(1...12))
     }
 
-    @Test("Board size schedule matches spec (4/4/4/4 → 6/6/6 → 8/8/8/8 → 12)")
+    @Test("Board size schedule matches spec (4/4/4/4 → 6/6/6 → 8/8/8/9 → 12)")
     func boardSizeSchedule() {
-        let expected = [4, 4, 4, 4, 6, 6, 6, 8, 8, 8, 8, 12]
+        let expected = [4, 4, 4, 4, 6, 6, 6, 8, 8, 8, 9, 12]
         for (puzzle, size) in zip(TutorialPuzzles.all, expected) {
             #expect(
                 puzzle.cards.count == size,
@@ -53,12 +53,7 @@ struct TutorialPuzzlesTests {
         }
     }
 
-    /// Capstone (12 cards) relaxes the "exactly one" invariant to "at least
-    /// one". Designing a 12-card max cap-set + 3 solution cards is
-    /// mathematically constrained (cap sets in F_3^3 max out at 9), and the
-    /// capstone is meant to feel like real play where multiple sets exist
-    /// on the board and the player finds any of them — same UX as Normal.
-    @Test("Capstone has at least one valid trio and the documented solution is valid")
+    @Test("The full board accepts multiple solutions including its example")
     func capstoneHasAtLeastOneValidSet() {
         guard let capstone = TutorialPuzzles.all.first(where: { $0.index == 12 }) else {
             Issue.record("capstone puzzle missing")
@@ -66,7 +61,7 @@ struct TutorialPuzzlesTests {
         }
         let allTrios = combinations(capstone.cards, choose: 3)
         let validTrios = allTrios.filter { explain($0).isSet }
-        #expect(validTrios.count >= 1, "capstone has no valid trios")
+        #expect(validTrios.count > 1, "capstone should have alternative solutions")
 
         let solutionAttrs = Set(capstone.solutionAttributes)
         let solutionIsValid = validTrios.contains { trio in
@@ -89,11 +84,11 @@ struct TutorialPuzzlesTests {
         }
     }
 
-    @Test("Hints are non-empty for puzzles 1–11 and nil for puzzle 12")
+    @Test("Every lesson has a prompt except the prediction and the full board")
     func hintCopySchedule() {
         for puzzle in TutorialPuzzles.all {
-            if puzzle.index == 12 {
-                #expect(puzzle.hint == nil, "capstone should have no hint")
+            if [6, 12].contains(puzzle.index) {
+                #expect(puzzle.hint == nil)
             } else {
                 #expect(
                     (puzzle.hint ?? "").isEmpty == false,
@@ -103,21 +98,63 @@ struct TutorialPuzzlesTests {
         }
     }
 
-    @Test("Hints for puzzles 1–8 contain at least one Markdown-bolded attribute word")
+    @Test("Guided prompts agree with their cards")
+    func guidedLessons() {
+        let lessons = TutorialPuzzles.all
+        #expect(lessons[0].cards.count(where: { $0.color == .red }) == 3)
+        #expect(lessons[1].cards.count(where: { $0.shape == .circle }) == 3)
+        #expect(lessons[2].cards.count(where: { $0.fill == .empty }) == 3)
+        let counting = lessons[4].solutionAttributes
+        #expect(Set(counting.map(\.count)).count == 3)
+        #expect(Set(counting.map(\.color)).count == 1)
+        #expect(Set(counting.map(\.shape)).count == 1)
+        #expect(Set(counting.map(\.fill)).count == 1)
+        let prediction = lessons[5].solutionAttributes
+        #expect(prediction.map(\.count) == [.one, .three, .two])
+        #expect(prediction.map(\.color) == [.red, .green, .blue])
+        #expect(prediction.map(\.fill) == [.filled, .rightHalf, .empty])
+        #expect(prediction.allSatisfy { $0.shape == .triangle })
+    }
+
+    @Test("Advanced boards have plausible near misses and no unique group of three by color")
+    func advancedLessons() {
+        for puzzle in TutorialPuzzles.all where (7...11).contains(puzzle.index) {
+            let candidates = combinations(puzzle.cards, choose: 3)
+            let nearMisses = candidates.filter { explain($0).failingAttributes.count == 1 }
+            #expect(nearMisses.count >= 2)
+            let colors = Set(puzzle.solutionAttributes.map(\.color))
+            if colors.count == 1 {
+                #expect(puzzle.cards.count(where: { colors.contains($0.color) }) > 3)
+            }
+        }
+    }
+
+    @Test("Lesson picker titles are unique and menu uses the actual count")
+    func lessonPicker() {
+        #expect(Set(TutorialPuzzles.all.map(\.title)).count == TutorialPuzzles.count)
+        #expect(GameMode.tutorial.description.contains(String(TutorialPuzzles.count)))
+    }
+
+    @Test("The dealing lesson opens without a trio and deals exactly one in")
+    func dealingLesson() {
+        let lesson = TutorialPuzzles.all[10]
+        #expect(lesson.dealCount == 3)
+        let opening = Array(lesson.cards.dropLast(3))
+        #expect(opening.count == 6)
+        #expect(!combinations(opening, choose: 3).contains { explain($0).isSet })
+        #expect(TutorialPuzzles.all.count(where: { $0.dealCount > 0 }) == 1)
+    }
+
+    @Test("Early prompts highlight the teaching keyword")
     func hintMarkdownBolding() {
-        // Puzzles 1–8 explicitly name attributes (color/shape/number/fill) and
-        // those words must be Markdown-bolded so the hint banner renders them
-        // emphasized. Puzzles 9–11 are intentionally generic rule reminders
-        // that don't name attributes, so they're exempt. Puzzle 12 (capstone)
-        // has no hint at all.
-        for puzzle in TutorialPuzzles.all where puzzle.index <= 8 {
+        for puzzle in TutorialPuzzles.all where puzzle.index <= 8 && puzzle.index != 6 {
             guard let hint = puzzle.hint else {
                 Issue.record("puzzle \(puzzle.index) unexpectedly has nil hint")
                 continue
             }
             #expect(
                 hint.range(of: #"\*\*[a-z]+\*\*"#, options: .regularExpression) != nil,
-                "puzzle \(puzzle.index) hint is missing a **bolded** attribute word: \(hint)"
+                "puzzle \(puzzle.index) hint is missing a **bolded** keyword: \(hint)"
             )
         }
     }

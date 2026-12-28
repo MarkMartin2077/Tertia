@@ -205,7 +205,7 @@ struct DailyStreakChart: View {
         formatter.dateStyle = .medium
         let dateText = formatter.string(from: day.date)
         if let score = day.score {
-            return Text("^[\(dateText): \(score) trio](inflect: true)")
+            return Text("^[\(dateText): \(score) point](inflect: true)")
         } else {
             return Text("\(dateText): no play")
         }

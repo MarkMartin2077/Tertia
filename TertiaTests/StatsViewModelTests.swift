@@ -28,6 +28,20 @@ struct StatsViewModelTests {
         return (vm, highScores, daily, sessions, versus)
     }
 
+    @Test("Classic pace compares two groups of three games and excludes practice")
+    func classicPace() throws {
+        let (vm, _, _, sessions, _) = makeViewModel()
+        for index in 0..<6 {
+            #expect(vm.classicPace == nil)
+            sessions.record(GameSessionRecord(mode: .normal, durationSeconds: index < 3 ? 100 : 50,
+                                              trioCount: 10, date: Date(timeIntervalSince1970: Double(index))))
+        }
+        sessions.record(GameSessionRecord(mode: .practice, durationSeconds: 500, trioCount: 3))
+        let result = try #require(vm.classicPace)
+        #expect(result.seconds == 5)
+        #expect(result.change == -0.5)
+    }
+
     @Test("Empty state reports no history")
     func empty() {
         let (vm, _, _, _, _) = makeViewModel()
@@ -56,6 +70,12 @@ struct StatsViewModelTests {
         #expect(vm.hasTimeAttackHistory)
         #expect(vm.timeAttackEntries.count == 2)
         #expect(vm.timeAttackBest == 9)
+        scores.record(score: 3, durationSeconds: 60)
+        scores.record(score: 6, durationSeconds: 180)
+        vm.timeAttackDuration = 60
+        #expect(vm.timeAttackBest == 3)
+        vm.timeAttackDuration = 180
+        #expect(vm.timeAttackBest == 6)
     }
 
     @Test("Top entries are ordered by score descending and capped")
@@ -82,7 +102,8 @@ struct StatsViewModelTests {
         scores.record(score: 14, durationSeconds: 300, date: lastMonth)
 
         #expect(vm.timeAttackBest == 14)
-        #expect(vm.timeAttackBestThisWeek == 9)
+        let weekStart = cal.dateInterval(of: .weekOfYear, for: today)!.start
+        #expect(vm.timeAttackBestThisWeek == (yesterday >= weekStart ? 9 : 6))
         #expect(vm.timeAttackBestToday == 6)
     }
 

@@ -8,7 +8,13 @@
 import SwiftUI
 
 struct GameView: View {
+    @AppStorage("classicCoaching") private var classicCoaching = true
+    @AppStorage("automaticDeals") private var automaticDeals = false
+
     let mode: GameMode
+    let duration: Int
+    let seed: UInt64?
+    let onComplete: ((SetGame) -> Void)?
     let onExit: () -> Void
 
     @State private var game: SetGame
@@ -38,14 +44,10 @@ struct GameView: View {
     @State private var hasDealtInitialBoard = false
     @State private var dealOverlayPulse = false
     @State private var didFireTimerWarning = false
-    @State private var hasHandledExpiry = false
 
     /// Time Attack start-of-round countdown. `nil` when no countdown is
     /// running; otherwise holds the current "3 / 2 / 1" value.
     @State private var countdownValue: Int? = nil
-    /// Guards against re-running the start countdown on scene resume — the
-    /// 3-2-1 plays once per game session.
-    @State private var hasRunStartCountdown = false
 
     // Practice slow-glow hint
     @State private var lastInteractionTime: Date = .now
@@ -67,7 +69,7 @@ struct GameView: View {
     /// against day-rollover crediting (user opens before midnight, completes
     /// after — the puzzle is still yesterday's, so the completion shouldn't
     /// be recorded as today's).
-    private let puzzleDate: Date
+    @State private var puzzleDate: Date
 
     let columnCount = 3
     let cardSpacing = 6.0
@@ -78,22 +80,36 @@ struct GameView: View {
         )
     }
 
-    init(mode: GameMode = .normal, onExit: @escaping () -> Void = {}) {
+    init(mode: GameMode = .normal,
+         duration: Int = 300,
+         puzzleDate: Date = .now,
+         seed: UInt64? = nil,
+         onComplete: ((SetGame) -> Void)? = nil,
+         onExit: @escaping () -> Void = {}) {
         self.mode = mode
         self.onExit = onExit
 
-        let puzzleDate = Date.now
-        self.puzzleDate = puzzleDate
+        self.duration = duration
+        self._puzzleDate = State(initialValue: puzzleDate)
+        self.seed = seed
+        self.onComplete = onComplete
 
         let deckBuilder: () -> [SetCard]
         if mode == .daily {
             deckBuilder = { DailyPuzzle.deck(for: puzzleDate) }
+        } else if let seed {
+            deckBuilder = { SetGame.seededStandardDeck(seed: seed) }
         } else {
             deckBuilder = SetGame.standardDeck
         }
 
         self._game = State(initialValue: SetGame(mode: mode, autoDeal: false, deckBuilder: deckBuilder))
-        self._controller = State(initialValue: mode.usesTimer ? TimeAttackController() : nil)
+        self._controller = State(initialValue: mode.usesTimer ? TimeAttackController(totalDuration: Double(duration)) : nil)
+    }
+
+    private var canPlay: Bool {
+        scenePhase == .active && hasDealtInitialBoard && game.gameEndedAt == nil
+            && (controller?.acceptsInput ?? true) && !shouldShowPracticeVerdict
     }
 
     private var shouldShowPracticeVerdict: Bool {
@@ -101,7 +117,7 @@ struct GameView: View {
     }
 
     private var shouldShowDealThreeOverlay: Bool {
-        hasDealtInitialBoard
+        !mode.usesTimer && !automaticDeals && hasDealtInitialBoard
             && !game.hasSetOnBoard
             && !game.isGameOver
             && game.selectedCards.isEmpty
@@ -119,6 +135,7 @@ struct GameView: View {
                 VStack(spacing: 0) {
                     headerRow
                     gridArea
+                        .disabled(!canPlay)
                         .overlay {
                             if shouldShowDealThreeOverlay {
                                 dealThreeOverlay
@@ -189,27 +206,27 @@ struct GameView: View {
                 Text("Your current score will be lost.")
             }
             .onChange(of: game.isGameOver) { _, isOver in
-                guard isOver, !mode.usesTimer else { return }
-                game.markGameEnded()
-                if mode == .daily,
-                   Calendar.current.isDateInToday(puzzleDate) {
-                    dailyStore.recordCompletion(score: game.score)
+                if isOver { finishRound() }
+            }
+            .task(id: game.lastSetAt) {
+                guard let last = game.lastSetAt else { return }
+                let deadline = last.addingTimeInterval(game.comboWindow)
+                while !Task.isCancelled, game.lastSetAt == last {
+                    let delay = deadline.timeIntervalSinceNow
+                    guard delay > 0 else {
+                        game.expireCombo()
+                        return
+                    }
+                    do { try await Task.sleep(for: .seconds(delay)) }
+                    catch { return }
                 }
-                recordSessionIfTrackable()
-                showGameOver = true
             }
             .onChange(of: game.score) { oldValue, newValue in
                 guard newValue > oldValue else { return }
+                if automaticDeals && !mode.usesTimer { game.dealUntilPlayable() }
                 feedback.validSet()
                 pointsToastValue = newValue - oldValue
                 pointsToastID += 1
-                if mode.awardsTimeBonus, let controller {
-                    let added = controller.addTime(controller.perSetBonus)
-                    if added > 0 {
-                        bonusToastSeconds = Int(added)
-                        bonusToastID += 1
-                    }
-                }
             }
             .onChange(of: game.boardSlots) { _, _ in
                 // The board changed (Deal 3, refill, etc.) — clear any stale halo.
@@ -233,16 +250,25 @@ struct GameView: View {
             .onAppear { music.gameStarted() }
             .onDisappear { music.gameStopped() }
             .task(id: taskTrigger) {
+                guard scenePhase == .active, game.gameEndedAt == nil else { return }
                 if !hasDealtInitialBoard {
                     await runDealAnimation()
-                    if game.boardSlots.count >= SetGame.boardSize {
-                        hasDealtInitialBoard = true
-                        await startTimerIfNeeded()
-                    }
+                    guard !Task.isCancelled, game.boardSlots.count >= SetGame.boardSize else { return }
+                    hasDealtInitialBoard = true
+                    if mode.usesTimer || automaticDeals { game.dealUntilPlayable() }
+                    if !mode.usesTimer { game.startPlaying() }
                 }
-                async let timer: Void = runTimerWatcher()
-                async let hint: Void = runHintWatcher()
-                _ = await (timer, hint)
+                if let controller {
+                    if !controller.hasStarted {
+                        await runStartCountdown()
+                        guard !Task.isCancelled, scenePhase == .active else { return }
+                        game.startPlaying()
+                        controller.start()
+                    }
+                    await runTimerWatcher()
+                } else {
+                    await runHintWatcher()
+                }
             }
             .sheet(isPresented: $showGameOver) {
                 gameOverSheet
@@ -278,39 +304,60 @@ struct GameView: View {
                         bonusToast
                             .alignmentGuide(.leading) { d in d[.trailing] + 8 }
                     }
-            } else {
-                Label("\(game.deck.count)", systemImage: "rectangle.stack")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Deck")
-                    .accessibilityValue("\(game.deck.count) cards remaining")
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
     }
 
     private var scoreChip: some View {
-        let comboActive = game.multiplier > 1
-        return HStack(spacing: 6) {
-            Text("Score: \(game.score)")
-                .font(.largeTitle.bold())
-                .contentTransition(.numericText())
-            if comboActive {
-                Text("×\(game.multiplier)")
-                    .font(.title3.bold())
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Color.orange.opacity(0.18), in: .capsule)
-                    .transition(.scale.combined(with: .opacity))
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Score: \(game.score)")
+                    .font(.title.bold())
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                if let last = game.lastSetAt {
+                    TimelineView(.periodic(from: last, by: 0.1)) { context in
+                        let remaining = max(0, 1 - context.date.timeIntervalSince(last) / game.comboWindow)
+                        Text("×\(game.multiplier)")
+                            .font(.caption.bold())
+                            .frame(width: 34, height: 34)
+                            .background(.orange.opacity(0.15), in: Circle())
+                            .overlay {
+                                Circle().trim(from: 0, to: remaining)
+                                    .stroke(.orange, lineWidth: 3)
+                                    .rotationEffect(.degrees(-90))
+                            }
+                            .accessibilityLabel("Combo multiplier ×\(game.multiplier)")
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Text("^[\(game.totalSetsFound) trio](inflect: true)")
+                Label("\(game.deck.count)", systemImage: "rectangle.stack")
+                    .accessibilityLabel("\(game.deck.count) cards remaining")
+                if game.hintsUsed > 0 {
+                    Text("Assisted")
+                }
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .overlay(alignment: .bottomLeading) {
+            if classicCoaching, mode == .normal, game.hasInvalidSelection,
+               let failed = explain(Array(game.selectedCards)).failingAttributes.first {
+                Text("\(failed.label.capitalized) must match or all differ")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.red)
+                    .fixedSize()
+                    .padding(.horizontal, 4)
+                    .background(.regularMaterial, in: Capsule())
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: game.multiplier)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Score \(game.score)")
-        .accessibilityValue(comboActive ? "Combo multiplier ×\(game.multiplier)" : "")
     }
 
     @ViewBuilder
@@ -338,7 +385,8 @@ struct GameView: View {
 
     private var dealThreeOverlay: some View {
         Button {
-            Task { await runDealThreeAnimation() }
+            feedback.dealDeck()
+            game.dealThreeMore()
         } label: {
             HStack(spacing: 16) {
                 fannedCardsIcon
@@ -435,10 +483,11 @@ struct GameView: View {
                         selectionColor: mode.accentColor,
                         selectionCount: game.selectedCards.count
                     ) {
+                        guard canPlay else { return }
                         feedback.cardTap()
                         lastInteractionTime = .now
                         if !hintedCards.isEmpty { hintedCards = [] }
-                        game.select(card)
+                        choose(card)
                     }
                     .frame(height: cellHeight)
                     .transition(.asymmetric(
@@ -451,6 +500,22 @@ struct GameView: View {
         }
         .padding(.bottom, 24)
         .overlay { boardEdgeGlow.allowsHitTesting(false) }
+    }
+
+    private func choose(_ card: SetCard) {
+        let priorScore = game.score
+        game.select(card)
+        if game.hasInvalidSelection, seed == nil, mode != .daily || Calendar.current.isDateInToday(puzzleDate) {
+            Mastery.missed(explain(Array(game.selectedCards)).failingAttributes)
+        }
+        if game.score > priorScore, let controller {
+            let added = controller.addTime(controller.perSetBonus)
+            if added > 0 {
+                bonusToastSeconds = Int(added)
+                bonusToastID += 1
+            }
+            game.dealUntilPlayable()
+        }
     }
 
     private var boardEdgeGlow: some View {
@@ -485,13 +550,14 @@ struct GameView: View {
                 }
                 .disabled(countdownValue != nil)
             }
-            if mode.allowsHint {
+            if mode.allowsHint && seed == nil {
                 Button("Hint", systemImage: "lightbulb") {
                     feedback.hintTap()
                     if !game.showHint() {
                         showNoHintAlert = true
                     }
                 }
+                .disabled(!canPlay)
             }
             Button("Sound", systemImage: "speaker.wave.2") {
                 showAudioSheet = true
@@ -504,16 +570,19 @@ struct GameView: View {
     /// no trio remaining). Timer-driven endings leave plenty of cards on the
     /// board but they aren't "stranded" in the cap-set sense, so suppress.
     private var strandedCardCount: Int? {
-        mode.usesTimer ? nil : game.boardSlots.count
+        game.isGameOver ? game.boardSlots.count : nil
     }
 
     @ViewBuilder
     private var gameOverSheet: some View {
         if mode == .daily {
             DailyGameOverSheet(
-                date: .now,
+                date: puzzleDate,
                 score: game.score,
-                streak: dailyStore.displayedStreak,
+                rewards: rewards,
+                streak: Calendar.current.isDateInToday(puzzleDate) ? dailyStore.displayedStreak : 0,
+                hints: game.hintsUsed,
+                mistakes: game.mistakes,
                 fastestSetSeconds: game.fastestSetSeconds,
                 longestStreak: game.longestStreak >= 2 ? game.longestStreak : nil,
                 strandedCardCount: strandedCardCount,
@@ -530,7 +599,8 @@ struct GameView: View {
             GameOverSheet(
                 mode: mode,
                 score: game.score,
-                bestScore: highScoreStore.bestScore(forDuration: Int(controller?.totalDuration ?? 0)),
+                rewards: rewards,
+                bestScore: seed == nil ? highScoreStore.bestScore(forDuration: Int(controller?.totalDuration ?? 0)) : nil,
                 isNewBest: wasNewBest,
                 fastestSetSeconds: game.fastestSetSeconds,
                 longestStreak: game.longestStreak >= 2 ? game.longestStreak : nil,
@@ -539,6 +609,7 @@ struct GameView: View {
                 gameDurationSeconds: game.gameDurationSeconds,
                 averageTimeBetweenSetsSeconds: game.averageTimeBetweenSetsSeconds,
                 missedTrio: missedTrioAtExpiry,
+                challenge: seed.map { FriendChallenge(seed: $0, target: game.score) },
                 onPlayAgain: {
                     showGameOver = false
                     startNewGame()
@@ -566,34 +637,16 @@ struct GameView: View {
         // Tear down the countdown overlay BEFORE incrementing taskTrigger so
         // the old task's animations don't overlap with the new deal animation.
         cancelCountdown()
+        rewards = []
         game.clearBoard()
         if mode.usesTimer {
-            controller = TimeAttackController()
+            controller = TimeAttackController(totalDuration: Double(duration))
         }
         wasNewBest = false
         hasDealtInitialBoard = false
         didFireTimerWarning = false
-        hasHandledExpiry = false
         missedTrioAtExpiry = nil
         taskTrigger += 1
-    }
-
-    private func runDealThreeAnimation() async {
-        guard game.canDealThree else { return }
-        feedback.dealDeck()
-        let dealInterval: Duration = .milliseconds(110)
-        for i in 0..<SetGame.setSize {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
-                _ = game.dealOne()
-            }
-            if i < SetGame.setSize - 1 {
-                do {
-                    try await Task.sleep(for: dealInterval)
-                } catch {
-                    return
-                }
-            }
-        }
     }
 
     private func runDealAnimation() async {
@@ -618,50 +671,15 @@ struct GameView: View {
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {
-        guard mode.usesTimer, let controller else { return }
-        switch phase {
-        case .active:
-            // If the user backgrounded mid-deal, the .task block skipped the
-            // initial start() — kick it off now that we're foregrounded.
-            if hasDealtInitialBoard, !controller.hasStarted {
-                Task { await startTimerIfNeeded() }
-            } else {
-                controller.resume()
-            }
-        case .background, .inactive:
-            controller.pause()
-        @unknown default:
-            break
+        guard game.gameEndedAt == nil else { return }
+        if phase == .active {
+            controller?.resume()
+        } else {
+            controller?.pause()
+            countdownValue = nil
         }
-    }
-
-    /// Plays the 3-2-1 countdown (once per game) then starts the timer.
-    /// Skipped when the scene isn't active, so backgrounding mid-deal still
-    /// defers to the scene-active path on return.
-    ///
-    /// Critical ordering: `hasRunStartCountdown` is set to `true` ONLY after
-    /// the cancellation guard, so a cancelled run (New Game / exit) doesn't
-    /// stomp on the fresh state the next start will rely on.
-    private func startTimerIfNeeded() async {
-        guard mode.usesTimer,
-              let controller,
-              !controller.hasStarted,
-              scenePhase == .active else { return }
-
-        if !hasRunStartCountdown {
-            await runStartCountdown()
-            // Bail if the task was cancelled or scene went inactive during
-            // the countdown. Do NOT flip hasRunStartCountdown — leaving it
-            // false lets a follow-up start (New Game, scene resume) play
-            // the countdown fresh.
-            guard !Task.isCancelled, scenePhase == .active else {
-                countdownValue = nil
-                return
-            }
-            hasRunStartCountdown = true
-        }
-
-        controller.start()
+        // Restart one structured task for dealing, countdown and expiry.
+        taskTrigger += 1
     }
 
     /// Plays the 3-2-1 overlay. Each iteration explicitly checks for
@@ -690,57 +708,49 @@ struct GameView: View {
     /// the next task's animations.
     private func cancelCountdown() {
         countdownValue = nil
-        hasRunStartCountdown = false
     }
 
-    private func handleTimerExpiry() {
-        guard let controller else { return }
-        guard !hasHandledExpiry else { return }
-        hasHandledExpiry = true
-        game.markGameEnded()
-        let finalScore = game.score
-        let duration = Int(controller.totalDuration)
+    @State private var rewards: [String] = []
 
-        // Capture a missed trio for Time Attack so the sheet can offer
-        // a teaching disclosure regardless of how many the player
-        // already found — there's almost always one more on the board
-        // and seeing it is useful even after a strong run. The board
-        // snapshot is taken before any teardown so the cards surfaced
-        // are exactly the ones the player was looking at when the
-        // timer hit zero. `findSetOnBoard()` returns nil when no valid
-        // trio remains; the disclosure self-hides in that case.
-        if mode == .timeAttack {
+    private func finishRound() {
+        guard game.gameEndedAt == nil else { return }
+        if let controller {
+            let activeSeconds = controller.totalDuration + controller.bonusGranted - controller.remaining
+            game.gameStartedAt = Date.now.addingTimeInterval(-activeSeconds)
+            controller.pause()
+        }
+        game.markGameEnded()
+        if mode == .timeAttack, !game.isGameOver {
             missedTrioAtExpiry = game.findSetOnBoard()
         }
-
-        switch mode {
-        case .daily:
-            // Only credit the streak if the puzzle's day still matches today.
-            // Guards against opening before midnight and finishing after.
-            if Calendar.current.isDateInToday(puzzleDate) {
-                dailyStore.recordCompletion(score: finalScore)
+        let isCurrent = mode != .daily || Calendar.current.isDateInToday(puzzleDate)
+        if seed == nil, isCurrent {
+            if mode == .daily {
+                dailyStore.recordCompletion(score: game.score, trios: game.totalSetsFound,
+                                            hints: game.hintsUsed, mistakes: game.mistakes)
+            } else if mode == .timeAttack {
+                let score = game.score
+                wasNewBest = score > (highScoreStore.bestScore(forDuration: duration) ?? 0)
+                highScoreStore.record(score: score, durationSeconds: duration)
+                if duration == 300 {
+                    Task { await gameCenter.submitTimeAttackScore(score) }
+                }
             }
-        case .timeAttack:
-            let priorBest = highScoreStore.bestScore(forDuration: duration) ?? 0
-            wasNewBest = finalScore > priorBest && finalScore > 0
-            highScoreStore.record(score: finalScore, durationSeconds: duration)
-            Task { await gameCenter.submitTimeAttackScore(finalScore) }
-        default:
-            break
+            recordSessionIfTrackable()
+            rewards = Mastery.record(game: game, hints: game.hintsUsed, mistakes: game.mistakes,
+                           dailyStreak: dailyStore.displayedStreak)
         }
-
-        recordSessionIfTrackable()
-
-        if mode == .timeAttack && wasNewBest {
-            feedback.personalBest()
-        } else {
-            feedback.timerExpired()
-        }
+        onComplete?(game)
+        if wasNewBest { feedback.personalBest() }
+        else if mode.usesTimer { feedback.timerExpired() }
+        showAudioSheet = false
+        showExitConfirm = false
+        showNewGameConfirm = false
         showGameOver = true
     }
 
     /// Persists a `GameSessionRecord` for modes whose duration is meaningful
-    /// (i.e. not capped by a timer). Skips Time Attack — its 5-minute cap
+    /// (i.e. not capped by a timer). Skips Time Attack — its timer
     /// would flatten the chart and drown out other modes.
     private func recordSessionIfTrackable() {
         guard !mode.usesTimer else { return }
@@ -756,15 +766,7 @@ struct GameView: View {
 
     private func runTimerWatcher() async {
         guard mode.usesTimer, let controller else { return }
-        // The watcher is a no-op until the controller starts. There are
-        // legitimate reasons we can land here without a started controller:
-        // - Backgrounded mid-deal (resume will trigger a fresh start)
-        // - User exited mid-countdown (task was just cancelled, view is
-        //   about to dismiss)
-        // - First entry while the countdown is still running
-        // In every case, returning early is the correct behavior.
-        guard controller.hasStarted else { return }
-        while !controller.isFinished {
+        while !controller.isFinished, game.gameEndedAt == nil {
             if !didFireTimerWarning && controller.remaining <= 10 && !controller.isPaused {
                 didFireTimerWarning = true
                 feedback.timerWarning()
@@ -776,7 +778,7 @@ struct GameView: View {
             }
         }
         if !Task.isCancelled {
-            handleTimerExpiry()
+            finishRound()
         }
     }
 

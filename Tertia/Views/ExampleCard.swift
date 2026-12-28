@@ -21,6 +21,7 @@ struct ExampleCard: View {
                     .strokeBorder(.secondary, lineWidth: 1)
             }
             .clipShape(.rect(cornerRadius: 12))
+            .overlay(alignment: .topLeading) { ColorInitial(color: card.color) }
             .aspectRatio(1.0, contentMode: .fit)
     }
 }

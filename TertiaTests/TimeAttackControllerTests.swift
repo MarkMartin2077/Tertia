@@ -12,6 +12,22 @@ import Foundation
 @Suite("TimeAttackController")
 struct TimeAttackControllerTests {
 
+    @Test("Input is restricted to running rounds and bonuses cannot revive an expired clock")
+    func inputGate() {
+        let timer = TimeAttackController(totalDuration: 60)
+        #expect(!timer.acceptsInput)
+        timer.start()
+        #expect(timer.acceptsInput)
+        timer.pause()
+        #expect(!timer.acceptsInput)
+        timer.resume()
+        #expect(timer.acceptsInput)
+        let expired = TimeAttackController(totalDuration: 0)
+        expired.start()
+        #expect(!expired.acceptsInput)
+        #expect(expired.addTime(3) == 0)
+    }
+
     @Test("addTime extends remaining while running and tracks bonusGranted")
     func addTimeExtendsRemaining() {
         let controller = TimeAttackController(totalDuration: 90)

@@ -50,7 +50,7 @@ private struct StatsScroll: View {
     let onPlay: (GameMode) -> Void
 
     private var isCompletelyEmpty: Bool {
-        !viewModel.hasDailyHistory && !viewModel.hasTimeAttackHistory
+        !viewModel.hasDailyHistory && !viewModel.hasAnyTimedRuns
     }
 
     var body: some View {
@@ -59,6 +59,8 @@ private struct StatsScroll: View {
                 if isCompletelyEmpty {
                     StatsWelcomeBanner(onPlay: onPlay)
                 }
+
+                MasterySection()
 
                 DailySection(viewModel: viewModel)
 
