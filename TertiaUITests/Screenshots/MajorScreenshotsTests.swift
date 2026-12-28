@@ -103,7 +103,10 @@ final class MajorScreenshotsTests: XCTestCase {
     func testRulesView() throws {
         let app = launchPostOnboarding()
         tapTab("Settings", in: app)
-        app.buttons["How to Play"].tap()
+        // The row is below the fold, and the list only loads it once scrolled.
+        let howToPlay = app.buttons["How to Play"]
+        for _ in 0..<3 where !howToPlay.isHittable { app.swipeUp() }
+        howToPlay.tap()
         XCTAssertTrue(app.staticTexts["What is a Trio?"].waitForExistence(timeout: 3))
         captureForDevice("major-rules")
     }
@@ -194,6 +197,17 @@ final class MajorScreenshotsTests: XCTestCase {
         captureForDevice("major-daily-done")
     }
 
+    /// The picker reopens on the last choice, so tests select one explicitly.
+    /// Each card is a single button, found by the start of its label.
+    @MainActor
+    private func pickVariant(_ title: String, caption: String, in app: XCUIApplication) {
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        card.tap()
+        XCTAssertTrue(app.staticTexts[caption].waitForExistence(timeout: 3))
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
     @MainActor
     func testVersusModePicker() throws {
         // Versus hero card → "Choose a Mode" sheet pushes up. Captures the
@@ -207,7 +221,7 @@ final class MajorScreenshotsTests: XCTestCase {
         // label, so the title texts ("NORMAL" etc.) aren't reachable as
         // separate elements. Wait on the picker's primary CTA instead.
         XCTAssertTrue(app.buttons["Invite a Friend"].waitForExistence(timeout: 3))
-        Thread.sleep(forTimeInterval: 0.4)
+        pickVariant("NORMAL", caption: "Pick a friend to play Normal", in: app)
         captureForDevice("major-versus-picker")
     }
 
@@ -219,14 +233,8 @@ final class MajorScreenshotsTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Tertia"].waitForExistence(timeout: 3))
         tapMode("versusChooseModeButton", in: app)
         XCTAssertTrue(app.buttons["Invite a Friend"].waitForExistence(timeout: 3))
-        // Each variant card is one button. Find the First-to-10 row by
-        // its accessibility label prefix and tap it.
-        let firstTo10 = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH %@", "FIRST TO 10")
-        ).firstMatch
-        XCTAssertTrue(firstTo10.waitForExistence(timeout: 3))
-        firstTo10.tap()
-        Thread.sleep(forTimeInterval: 0.5)
+        pickVariant("NORMAL", caption: "Pick a friend to play Normal", in: app)
+        pickVariant("FIRST TO 10", caption: "Pick a friend to play First to 10", in: app)
         captureForDevice("major-versus-picker-firstto10")
     }
 }
