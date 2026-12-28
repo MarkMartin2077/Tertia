@@ -18,6 +18,7 @@ nonisolated struct FriendChallenge: Identifiable, Equatable {
 
     init?(message: String) {
         guard let raw = message.split(whereSeparator: { $0.isWhitespace })
+            .map({ $0.trimmingCharacters(in: .punctuationCharacters) })
             .first(where: { $0.uppercased().hasPrefix("T1-") }) else { return nil }
         let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3, let seed = UInt64(parts[1], radix: 36), seed > 0,

@@ -43,6 +43,25 @@ struct LocalMatchTests {
         #expect(match.phase == .searching)
     }
 
+    @Test func pausingStopsTheClock() throws {
+        let match = LocalMatch(pace: .quick)
+        let start = match.deadline.addingTimeInterval(-7)
+        let card = try #require(match.board.boardSlots.first)
+        match.pause(now: start.addingTimeInterval(3))
+        match.tap(card, now: start.addingTimeInterval(4))
+        match.expire(now: start.addingTimeInterval(60))
+        #expect(match.selection.isEmpty)
+        #expect(match.points == [0, 0])
+        match.resume(now: start.addingTimeInterval(60))
+        #expect(match.deadline == start.addingTimeInterval(64))
+        match.tap(card, now: start.addingTimeInterval(61))
+        #expect(match.selection == [card])
+    }
+
+    @Test func challengeCodeInASentence() {
+        #expect(FriendChallenge(message: "My code is “T1-ABC-86.”")?.target == 86)
+    }
+
     @Test func missKeepsOriginalComputerDeadline() throws {
         let match = LocalMatch(pace: .steady)
         let deadline = match.deadline

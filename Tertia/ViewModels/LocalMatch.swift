@@ -30,6 +30,9 @@ final class LocalMatch {
     private(set) var deadline = Date.distantPast
     private(set) var invalid = false
     private var claimed = false
+    /// Time left on the clock while paused, or nil while it's running.
+    private var remaining: TimeInterval?
+    var isPaused: Bool { remaining != nil }
 
     var seconds: Int { pace?.seconds ?? 20 }
     var names: [String] { pace == nil ? ["Player 1", "Player 2"] : ["You", "Computer"] }
@@ -58,8 +61,19 @@ final class LocalMatch {
         message = ""
     }
 
+    func pause(now: Date = .now) {
+        guard phase == .searching, !isPaused else { return }
+        remaining = max(0, deadline.timeIntervalSince(now))
+    }
+
+    func resume(now: Date = .now) {
+        guard let remaining else { return }
+        deadline = now.addingTimeInterval(remaining)
+        self.remaining = nil
+    }
+
     func tap(_ card: SetCard, now: Date = .now) {
-        guard phase == .searching, board.boardSlots.contains(card) else { return }
+        guard phase == .searching, !isPaused, board.boardSlots.contains(card) else { return }
         guard now < deadline else { expire(now: now); return }
         if selection.remove(card) != nil { return }
         selection.insert(card)
@@ -74,7 +88,7 @@ final class LocalMatch {
     }
 
     func expire(now: Date = .now) {
-        guard phase == .searching, now >= deadline else { return }
+        guard phase == .searching, !isPaused, now >= deadline else { return }
         if pace != nil, let trio = board.findSetOnBoard() {
             selection = Set(trio)
             claim(1)

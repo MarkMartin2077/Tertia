@@ -11,6 +11,8 @@ struct ModeSelectView: View {
     @State private var showDuration = false
 
     let lastPlayed: GameMode?
+    /// Changing this closes anything this screen has open.
+    var closeRequest = 0
     let onSelect: (GameMode) -> Void
     let onVersus: () -> Void
 
@@ -63,6 +65,12 @@ struct ModeSelectView: View {
             .frame(maxWidth: .infinity)
         }
         .boardBackground()
+        .onChange(of: closeRequest) {
+            showArchive = false
+            showBots = false
+            showChallenge = false
+            showDuration = false
+        }
         .sheet(isPresented: $showArchive) { PuzzleArchive() }
         .fullScreenCover(isPresented: $showBots) { BotGameView() }
         .fullScreenCover(isPresented: $showChallenge) { ChallengeView() }

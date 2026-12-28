@@ -131,6 +131,10 @@ final class VersusGame: Identifiable {
     private var pumpTask: Task<Void, Never>?
     private var stateObserverTask: Task<Void, Never>?
     private var lockoutClearTask: Task<Void, Never>?
+    private var confirmationTimeoutTask: Task<Void, Never>?
+    private var rematchTimeoutTask: Task<Void, Never>?
+    /// When the app left the foreground, or nil while it's on screen.
+    private var suspendedAt: Date?
 
     // MARK: - Convenience
 
@@ -227,7 +231,27 @@ final class VersusGame: Identifiable {
         pumpTask?.cancel()
         stateObserverTask?.cancel()
         lockoutClearTask?.cancel()
+        confirmationTimeoutTask?.cancel()
+        rematchTimeoutTask?.cancel()
         session.leave()
+    }
+
+    // MARK: - Backgrounding
+
+    /// Longest the player can be away before it counts as a forfeit. The
+    /// opponent's watchdog fires 20s after our last heartbeat, which can be
+    /// up to 5s older than the moment we left, so staying under 15s keeps
+    /// both devices agreeing on who won.
+    static let maxAbsence: TimeInterval = 15
+
+    func suspend() {
+        suspendedAt = suspendedAt ?? clock()
+    }
+
+    func resume() async {
+        defer { suspendedAt = nil }
+        guard let suspendedAt, phase == .playing else { return }
+        if clock().timeIntervalSince(suspendedAt) >= Self.maxAbsence { await forfeit() }
     }
 
     // MARK: - Local actions
@@ -274,6 +298,10 @@ final class VersusGame: Identifiable {
     /// matching `.coopAbandoned` (coop) when the message arrives.
     func forfeit() async {
         guard outcome == nil else { return }
+        guard phase == .playing else {
+            await declineMatch()
+            return
+        }
         await session.send(.forfeit(by: localPlayerID))
         finish(outcome: variant == .coop ? .coopAbandoned : .forfeit)
     }
@@ -293,6 +321,9 @@ final class VersusGame: Identifiable {
         // (`awaitingVariantFromPeer`), so this guard is belt-and-suspenders.
         guard !awaitingVariantFromPeer else { return }
         localConfirmation = .accepted
+        // An invited player can only answer after we do, so give them a full
+        // window from here.
+        scheduleConfirmationTimeout()
         await session.send(.matchConfirmation(by: localPlayerID, accepted: true, variant: variant))
         evaluateConfirmationProgress()
     }
@@ -301,7 +332,7 @@ final class VersusGame: Identifiable {
     /// without recording an outcome — declined matches don't appear in stats.
     func declineMatch() async {
         guard phase == .awaitingConfirmation else { return }
-        guard localConfirmation == .pending else { return }
+        guard localConfirmation != .declined else { return }
         localConfirmation = .declined
         await session.send(.matchConfirmation(by: localPlayerID, accepted: false, variant: variant))
         abandonMatch()
@@ -318,6 +349,7 @@ final class VersusGame: Identifiable {
         guard localConfirmation == .accepted, remoteConfirmation == .accepted else {
             return
         }
+        confirmationTimeoutTask?.cancel()
         phase = .playing
         if isHost {
             let seed = generateSeed()
@@ -332,25 +364,22 @@ final class VersusGame: Identifiable {
     /// "dismiss without recording."
     private func abandonMatch() {
         guard phase != .ended else { return }
+        confirmationTimeoutTask?.cancel()
         phase = .ended
         // Don't immediately leave the session — the parent view inspects
         // the terminal state and calls leave() during dismissal.
     }
 
     private func scheduleConfirmationTimeout() {
-        let duration = confirmationTimeoutDuration
-        Task { @MainActor [weak self] in
+        // While waiting to hear from the inviter, outlast their own timer.
+        // They tell us when it expires.
+        let duration = confirmationTimeoutDuration * (awaitingVariantFromPeer ? 2 : 1)
+        confirmationTimeoutTask?.cancel()
+        confirmationTimeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(duration))
-            guard let self else { return }
-            // Timeout only counts if the local user never decided. If they
-            // already accepted and we're waiting on the remote, we still
-            // call it a timeout — match is over.
-            if self.phase == .awaitingConfirmation {
-                if self.localConfirmation == .pending {
-                    self.localConfirmation = .declined
-                }
-                self.abandonMatch()
-            }
+            guard !Task.isCancelled else { return }
+            // Tell the peer, so they can't accept a match we've left.
+            await self?.declineMatch()
         }
     }
 
@@ -368,10 +397,12 @@ final class VersusGame: Identifiable {
             await session.send(.rematchRequest(by: localPlayerID))
             scheduleRematchTimeout()
         case .opponentRequested:
-            rematchState = .agreed
             logger.info("Rematch: agreeing (opponent already requested); session state=\(String(describing: self.session.state))")
+            // Reset before replying: the host's new deck can arrive as soon
+            // as our answer lands, and a finished game would drop it.
+            resetGameState()
             await session.send(.rematchRequest(by: localPlayerID))
-            await applyRematchAgreement()
+            await dealRematch()
         case .localRequested, .agreed, .opponentDeclined:
             // Already requested or terminal — ignore double-taps.
             break
@@ -390,21 +421,21 @@ final class VersusGame: Identifiable {
 
     private func scheduleRematchTimeout() {
         let duration = rematchTimeoutDuration
-        Task { @MainActor [weak self] in
+        rematchTimeoutTask?.cancel()
+        rematchTimeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(duration))
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
             // Only flip if we're still in localRequested — agreement or an
-            // explicit decline beat us to the punch.
+            // explicit decline beat us to the punch. Withdraw the request so
+            // the opponent can't accept it and end up in a match alone.
             if self.rematchState == .localRequested {
-                self.rematchState = .opponentDeclined
+                await self.declineRematch()
             }
         }
     }
 
-    /// Both peers have agreed. Wipes per-game state and rebuilds the deck.
     /// Host generates a fresh seed and broadcasts; guest waits for it.
-    private func applyRematchAgreement() async {
-        resetGameState()
+    private func dealRematch() async {
         if isHost {
             let seed = generateSeed()
             buildDeck(from: seed)
@@ -419,7 +450,9 @@ final class VersusGame: Identifiable {
     private func resetGameState() {
         outcome = nil
         winSource = nil
+        rematchTimeoutTask?.cancel()
         rematchState = .idle
+        claimHistory.removeAll()
         // Rematch already required both peers to agree, so we skip a fresh
         // confirmation handshake. Phase goes directly back to .playing and
         // confirmations are auto-set to accepted to keep state consistent.
@@ -508,7 +541,14 @@ final class VersusGame: Identifiable {
     /// per-player score, multiplier, fastest-set, longest-streak, and the
     /// authoritative board state. If the claimer is the remote player,
     /// kicks off the 1.5s opponent-claim overlay before the cards dissolve.
-    private func applyValidMatch(cards: [SetCard], by claimer: VersusPlayerID, at claimedAt: Date) {
+    /// `reportedScore` is the claimer's new score from the host. The guest
+    /// derives the multiplier from it rather than from message arrival times.
+    private func applyValidMatch(
+        cards: [SetCard],
+        by claimer: VersusPlayerID,
+        at claimedAt: Date,
+        reportedScore: Int? = nil
+    ) {
         // Snapshot the board BEFORE any mutation so the post-match history
         // view can show the trio in its original context. We pair this with
         // the score-after values appended after mutation below — single
@@ -545,6 +585,10 @@ final class VersusGame: Identifiable {
         } else {
             multiplier = 1
         }
+        if let reportedScore {
+            let awarded = reportedScore - (isClaimerHost ? hostScore : guestScore)
+            multiplier = min(max(awarded / max(basePoints, 1), 1), 3)
+        }
 
         let pointsAwarded = basePoints * multiplier
         if isClaimerHost {
@@ -573,6 +617,9 @@ final class VersusGame: Identifiable {
         // single-player path. Score on SetGame stays at 0 — VersusGame owns
         // per-player scoring above.
         setGame.applyAuthoritativeMatch(cards: cards)
+        // Drop any tapped card the opponent just took, or it would silently
+        // count toward the next claim.
+        selectedCards.formIntersection(setGame.boardSlots)
         if isClaimerHost {
             hostLastResolveAt = claimedAt
         } else {
@@ -716,7 +763,8 @@ final class VersusGame: Identifiable {
         if success {
             if !wasJustAppliedLocally {
                 // Guest path: apply the authoritative mutation now.
-                applyValidMatch(cards: cards, by: winner, at: clock())
+                applyValidMatch(cards: cards, by: winner, at: clock(),
+                                reportedScore: winner == hostID ? hostScore : guestScore)
                 // Reconcile against host's authoritative scores in case our
                 // local computation drifted (clock skew, missed message).
                 self.hostScore = hostScore
@@ -732,26 +780,25 @@ final class VersusGame: Identifiable {
             let expiry = clock().addingTimeInterval(lockoutDuration)
             lockoutEndsAt = expiry
             scheduleLockoutClear(expiry: expiry)
-            if variant == .coop {
-                hostMultiplier = 1
-                guestMultiplier = 1
-            } else if isHost {
-                hostMultiplier = 1
-            } else {
-                guestMultiplier = 1
-            }
+            breakCombo(of: winner)
         } else {
             // Opponent's claim was rejected — reset their combo to match
             // the single-player invalidation rule. In coop, the shared
             // team combo resets regardless of who claimed.
-            if variant == .coop {
-                hostMultiplier = 1
-                guestMultiplier = 1
-            } else if winner == hostID {
-                hostMultiplier = 1
-            } else {
-                guestMultiplier = 1
-            }
+            breakCombo(of: winner)
+        }
+    }
+
+    /// Clears the last-trio time as well as the multiplier. Otherwise a
+    /// quick trio after a miss would carry on the old chain.
+    private func breakCombo(of player: VersusPlayerID) {
+        if variant == .coop || player == hostID {
+            hostMultiplier = 1
+            hostLastSetAt = nil
+        }
+        if variant == .coop || player == guestID {
+            guestMultiplier = 1
+            guestLastSetAt = nil
         }
     }
 
@@ -871,6 +918,10 @@ final class VersusGame: Identifiable {
             }
         }
 
+        // The host only deals once both players have accepted, so a deck that
+        // arrives while our own accept is still sending means we can start.
+        if case .deckSeed = message { evaluateConfirmationProgress() }
+
         // Pre-game (awaitingConfirmation): only confirmation, forfeit, and
         // heartbeat are legal. Defensive guard against a peer that sends
         // gameplay messages before both have accepted.
@@ -889,7 +940,7 @@ final class VersusGame: Identifiable {
             guard !isHost, !hasReceivedDeck else { return }
             buildDeck(from: seed)
 
-        case .claim(let cards, let at, let claimID):
+        case .claim(let cards, _, let claimID):
             // Host-only path: arbitrate guest's claim. Resolve wire cards to
             // local SetCard instances by attribute matching.
             guard isHost else { return }
@@ -905,7 +956,9 @@ final class VersusGame: Identifiable {
                 )
                 return
             }
-            arbitrate(cards: resolved, by: remotePlayerID, claimID: claimID, claimedAt: at)
+            // Use our own clock. The guest's may be set differently, which
+            // would break combos shared between both players.
+            arbitrate(cards: resolved, by: remotePlayerID, claimID: claimID, claimedAt: clock())
 
         case .claimResult(let winner, let cards, let success, let hScore, let gScore, let hTrios, let gTrios, let claimID):
             // Guest path: apply the host's authoritative result. Host already
@@ -936,7 +989,9 @@ final class VersusGame: Identifiable {
             //   - Coop: both peers record `.coopAbandoned` — no winner.
             // `finish` is internally guarded but make the intent explicit
             // in case our own forfeit raced theirs.
-            if outcome == nil {
+            if phase == .awaitingConfirmation {
+                abandonMatch()
+            } else if phase == .playing {
                 if variant == .coop {
                     finish(outcome: .coopAbandoned)
                 } else {
@@ -951,7 +1006,11 @@ final class VersusGame: Identifiable {
             handleRematchDecline()
 
         case .matchConfirmation(_, let accepted, let remoteVariant):
-            guard phase == .awaitingConfirmation else { return }
+            guard phase == .awaitingConfirmation else {
+                // They backed out just as we started.
+                if !accepted { abandonIfUnplayed() }
+                return
+            }
             if awaitingVariantFromPeer {
                 // First confirmation from the inviter — adopt their
                 // variant so the popup we're about to show says the
@@ -961,6 +1020,7 @@ final class VersusGame: Identifiable {
                 logger.info("Adopting variant from peer: \(remoteVariant.rawValue)")
                 variant = remoteVariant
                 awaitingVariantFromPeer = false
+                scheduleConfirmationTimeout()
             } else if remoteVariant != variant {
                 // Mismatch with no adoption pending — both sides chose
                 // explicitly and disagree. Decline cleanly.
@@ -985,15 +1045,23 @@ final class VersusGame: Identifiable {
         case .idle:
             rematchState = .opponentRequested
         case .localRequested:
-            rematchState = .agreed
-            await applyRematchAgreement()
+            resetGameState()
+            await dealRematch()
         case .opponentRequested, .agreed, .opponentDeclined:
             break
         }
     }
 
+    private func abandonIfUnplayed() {
+        if phase == .playing, claimHistory.isEmpty { abandonMatch() }
+    }
+
     private func handleRematchDecline() {
-        guard outcome != nil else { return }
+        guard outcome != nil else {
+            // Their request expired just as we accepted it.
+            abandonIfUnplayed()
+            return
+        }
         // Either we were waiting for them and now know they bailed, or they
         // declined before we asked. Either way, terminal.
         if rematchState != .agreed {
@@ -1013,10 +1081,13 @@ final class VersusGame: Identifiable {
             }
             switch session.state {
             case .disconnected(let reason):
-                if outcome == nil {
+                if phase == .awaitingConfirmation {
+                    // Nothing was played, so nobody wins.
+                    abandonMatch()
+                } else if phase == .playing {
                     let result = outcomeForDisconnect(reason: reason)
                     finish(outcome: result.outcome, winSource: result.winSource)
-                } else if rematchState != .opponentDeclined && rematchState != .agreed {
+                } else if outcome != nil && rematchState != .opponentDeclined && rematchState != .agreed {
                     // Game already ended naturally; the session has now died
                     // (peer left, watchdog timeout, transport failure). A
                     // rematch can't reach the opponent over a dead transport,
@@ -1041,6 +1112,9 @@ final class VersusGame: Identifiable {
         if variant == .coop {
             return (.coopAbandoned, nil)
         }
+        // The connection dropped because we were in the background. The
+        // opponent is recording a win, so don't record one here too.
+        if suspendedAt != nil { return (.forfeit, nil) }
 
         switch reason {
         case .localDisconnect:

@@ -11,7 +11,7 @@ struct BotGameView: View {
         NavigationStack {
             Group {
                 if let match, match.phase != .finished {
-                    LocalBoard(match: match)
+                    LocalBoard(match: match, isCovered: confirm)
                 } else {
                     setup
                 }
@@ -85,8 +85,16 @@ struct BotGameView: View {
 
 private struct LocalBoard: View {
     let match: LocalMatch
+    let isCovered: Bool
     @Environment(FeedbackService.self) private var feedback
     @Environment(\.scenePhase) private var scenePhase
+
+    private struct Step: Equatable {
+        let phase: LocalMatch.Phase
+        let paused: Bool
+    }
+
+    private var shouldPause: Bool { isCovered || scenePhase != .active }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -108,6 +116,11 @@ private struct LocalBoard: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 Spacer()
+            } else if match.isPaused {
+                // Hidden so a pause can't be used as extra thinking time.
+                Spacer()
+                Label("Paused", systemImage: "pause.fill").font(.title.bold())
+                Spacer()
             } else {
                 if match.phase == .reveal {
                     Text(match.message).font(.headline)
@@ -123,9 +136,11 @@ private struct LocalBoard: View {
         }
         .padding(.horizontal)
         .padding(.bottom)
-        .task(id: match.phase) {
+        .task(id: Step(phase: match.phase, paused: match.isPaused)) {
             switch match.phase {
             case .searching:
+                if shouldPause { match.pause() }
+                guard !match.isPaused else { return }
                 try? await Task.sleep(for: .seconds(max(0, match.deadline.timeIntervalSinceNow)))
                 if !Task.isCancelled { match.expire() }
             case .reveal:
@@ -138,8 +153,8 @@ private struct LocalBoard: View {
             default: break
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { match.expire() }
+        .onChange(of: shouldPause) { _, pause in
+            if pause { match.pause() } else { match.resume() }
         }
     }
 

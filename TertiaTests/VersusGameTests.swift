@@ -421,6 +421,10 @@ struct VersusGameTests {
         await guestGame.start()
         try await tick()
 
+        await hostGame.acceptMatch()
+        await guestGame.acceptMatch()
+        try await tick()
+
         await guestGame.forfeit()
         try await tick()
 

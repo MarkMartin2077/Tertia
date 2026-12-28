@@ -24,7 +24,7 @@ struct PlayCoordinator: View {
     /// entry source so analytics can distinguish auto-launch / mode-card
     /// tap / Settings replay cohorts.
     @State private var afterTutorial: GameMode?
-    @State private var inviteAfterTutorial: PendingMatchInvite?
+    @State private var closeRequest = 0
     @State private var tutorialSource: TutorialAnalytics.Source?
     @State private var versusFlow: VersusFlow?
     @State private var matchmakingError: MatchmakingError?
@@ -52,6 +52,7 @@ struct PlayCoordinator: View {
     var body: some View {
         ModeSelectView(
             lastPlayed: GameMode(rawValue: lastGameModeRaw),
+            closeRequest: closeRequest,
             onSelect: { mode in startMode(mode) },
             onVersus: { openVersusModeSelect() }
         )
@@ -59,11 +60,7 @@ struct PlayCoordinator: View {
             GameView(mode: mode, duration: duration, onExit: { activeMode = nil })
         }
         .fullScreenCover(item: $tutorialSource, onDismiss: {
-            if let invite = inviteAfterTutorial {
-                inviteAfterTutorial = nil
-                afterTutorial = nil
-                acceptInvite(invite)
-            } else if let next = afterTutorial {
+            if let next = afterTutorial {
                 afterTutorial = nil
                 startMode(next)
             }
@@ -178,14 +175,24 @@ struct PlayCoordinator: View {
     /// will surface a mismatch and decline the match cleanly. Phase 2
     /// limitation; revisit when invite metadata grows a variant field.
     private func acceptInvite(_ pending: PendingMatchInvite) {
-        // Two covers can't present at once, so close the tutorial first. Its
-        // progress is already saved.
-        guard tutorialSource == nil else {
-            inviteAfterTutorial = pending
+        Task { @MainActor in
+            // Leave a match in progress properly, so that opponent isn't left
+            // waiting and the result is saved before its screen closes.
+            if case .game(let game) = versusFlow {
+                await game.forfeit()
+                try? await Task.sleep(for: .milliseconds(200))
+                game.leave()
+            }
+            // Two covers can't present at once, so close everything first.
+            afterTutorial = nil
             tutorialSource = nil
-            return
+            activeMode = nil
+            versusFlow = nil
+            showModeSelect = false
+            closeRequest += 1
+            try? await Task.sleep(for: .milliseconds(700))
+            versusFlow = .matchmaker(.acceptedInvite(pending.invite), .normal)
         }
-        versusFlow = .matchmaker(.acceptedInvite(pending.invite), .normal)
     }
 
     /// Surfaces the variant picker sheet. Gates on Game Center auth — if
@@ -274,25 +281,31 @@ struct PlayCoordinator: View {
         let session = MatchSession(transport: transport)
         session.start()
 
-        let local = GKLocalPlayer.local
-        let remote = match.players.first
-        let game = VersusGame(
-            session: session,
-            variant: variant,
-            // GKInvite doesn't carry the inviter's variant. Invite
-            // recipients adopt it from the inviter's first
-            // matchConfirmation message; until then the popup is held
-            // back so we don't ask "Race Casey?" when they actually
-            // chose Co-op.
-            awaitingVariantFromPeer: isInviteRecipient,
-            localDisplayName: local.displayName,
-            remoteDisplayName: remote?.displayName ?? "Opponent"
-        )
-
         versusFlow = nil
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
-            versusFlow = .game(game)
+            // GameKit can hand over a match before the other player is listed.
+            // Who hosts depends on both IDs, so wait for theirs.
+            for _ in 0..<100 where session.remotePlayerID == nil {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard session.remotePlayerID != nil else {
+                session.leave()
+                matchmakingError = MatchmakingError(message: "The other player didn't connect. Try again.")
+                return
+            }
+            versusFlow = .game(VersusGame(
+                session: session,
+                variant: variant,
+                // GKInvite doesn't carry the inviter's variant. Invite
+                // recipients adopt it from the inviter's first
+                // matchConfirmation message; until then the popup is held
+                // back so we don't ask "Race Casey?" when they actually
+                // chose Co-op.
+                awaitingVariantFromPeer: isInviteRecipient,
+                localDisplayName: GKLocalPlayer.local.displayName,
+                remoteDisplayName: match.players.first?.displayName ?? "Opponent"
+            ))
         }
     }
 
