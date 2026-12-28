@@ -30,7 +30,7 @@ struct StatsWelcomeBanner: View {
                 Button {
                     onPlay(.daily)
                 } label: {
-                    Label("Today's Daily", systemImage: "calendar")
+                    Label("Play Daily", systemImage: "calendar")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

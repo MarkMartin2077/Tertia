@@ -15,6 +15,8 @@ struct Mastery: Codable {
     var weekStart: Date?
     var weeklyTrios = 0
     var weeklyClean = 0
+    /// Set once Versus matches saved before they counted have been added.
+    var countedPastVersus: Bool?
 
     static func load(_ data: Data) -> Self {
         (try? JSONDecoder().decode(Self.self, from: data)) ?? Self()
@@ -32,6 +34,32 @@ struct Mastery: Codable {
 
     static func finishTutorial(defaults: UserDefaults) {
         update(defaults: defaults) { $0.tutorialCompleted = true }
+    }
+
+    static func recordVersus(trios: Int, defaults: UserDefaults = .standard, now: Date = .now) {
+        guard trios > 0 else { return }
+        update(defaults: defaults) { progress in
+            progress.startWeekIfNeeded(now)
+            progress.trios += trios
+            progress.weeklyTrios += trios
+        }
+    }
+
+    /// Adds saved Versus matches once. Call at launch, before a new match can be recorded.
+    static func countPastVersus(
+        _ matches: [VersusMatchRecord], defaults: UserDefaults = .standard, now: Date = .now
+    ) {
+        guard load(defaults.data(forKey: key) ?? Data()).countedPastVersus != true else { return }
+        update(defaults: defaults) { progress in
+            progress.startWeekIfNeeded(now)
+            progress.countedPastVersus = true
+            for match in matches {
+                progress.trios += match.yourTrios
+                if Calendar.current.isDate(match.date, equalTo: now, toGranularity: .weekOfYear) {
+                    progress.weeklyTrios += match.yourTrios
+                }
+            }
+        }
     }
 
     static func missed(_ attributes: [CardAttribute]) {

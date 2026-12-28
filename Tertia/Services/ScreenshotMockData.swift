@@ -53,6 +53,7 @@ enum ScreenshotMockData {
         var progress = Mastery()
         progress.startWeekIfNeeded(now)
         progress.tutorialCompleted = true
+        progress.countedPastVersus = true
         progress.trios = 412
         progress.weeklyTrios = 38
         progress.weeklyClean = 2

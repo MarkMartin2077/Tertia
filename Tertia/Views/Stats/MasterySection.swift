@@ -93,7 +93,7 @@ private struct TrophyCase: View {
                 LabeledContent("Total trios", value: progress.trios.formatted())
                 LabeledContent("Longest chain", value: progress.peakRun.formatted())
             } footer: {
-                Text("Progress counts completed solo rounds since achievements were introduced. Archive and friend challenges are excluded.")
+                Text("Total trios counts your finished solo rounds and the trios you find in online Versus. Local Play, the Daily Archive and challenges don’t count.")
             }
             Section("Badges") {
                 ForEach(progress.badges) { badge in
